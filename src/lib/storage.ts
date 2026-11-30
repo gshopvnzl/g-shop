@@ -28,14 +28,16 @@ const dir = () => path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
 
 function cloudinaryConfig() {
   const folder = (process.env.CLOUDINARY_FOLDER ?? "gshop").trim().replace(/^\/+|\/+$/g, "");
-  const rawUrl = process.env.CLOUDINARY_URL?.trim();
+  let rawUrl = process.env.CLOUDINARY_URL?.trim();
   if (rawUrl) {
+    // Limpia comillas o el prefijo "CLOUDINARY_URL=" si se pegó completo desde el dashboard de Cloudinary
+    rawUrl = rawUrl.replace(/^CLOUDINARY_URL=/i, "").replace(/^["']|["']$/g, "").trim();
     const m = rawUrl.match(/^cloudinary:\/\/([^:]+):([^@]+)@([^/?#]+)/i);
     if (m) {
       return {
-        apiKey: decodeURIComponent(m[1]),
-        apiSecret: decodeURIComponent(m[2]),
-        cloudName: decodeURIComponent(m[3]),
+        apiKey: decodeURIComponent(m[1]).trim(),
+        apiSecret: decodeURIComponent(m[2]).trim(),
+        cloudName: decodeURIComponent(m[3]).trim(),
         folder,
       };
     }
@@ -78,6 +80,12 @@ export type StoredFile = { url: string; key: string; name: string; mime: string;
 
 async function uploadToCloudinary(buf: Buffer, ext: string, mime: string, originalName: string): Promise<StoredFile> {
   const cfg = cloudinaryConfig()!;
+  if (cfg.apiKey.includes("<") || cfg.apiSecret.includes("<") || cfg.cloudName.includes("<")) {
+    throw new AppError(
+      "CONFIG",
+      "Tu CLOUDINARY_URL tiene placeholders (<your_api_secret>). Copia la clave real desde Cloudinary → Settings → API Keys.",
+    );
+  }
   const resourceType = ext === "pdf" ? "raw" : "image";
   const timestamp = String(Math.floor(Date.now() / 1000));
   const publicId = randomUUID();
@@ -96,10 +104,11 @@ async function uploadToCloudinary(buf: Buffer, ext: string, mime: string, origin
     method: "POST",
     body: form,
   });
-  const json = (await res.json()) as { secure_url?: string; public_id?: string; error?: { message?: string } };
+  const json = (await res.json().catch(() => ({}))) as { secure_url?: string; public_id?: string; error?: { message?: string } };
   if (!res.ok || !json.secure_url || !json.public_id) {
-    console.error("[cloudinary upload]", json);
-    throw new AppError("STORAGE", "No se pudo subir el archivo a Cloudinary.");
+    console.error("[cloudinary upload]", res.status, json);
+    const detail = json.error?.message ? ` (${json.error.message})` : ` (HTTP ${res.status})`;
+    throw new AppError("STORAGE", `No se pudo subir el archivo a Cloudinary${detail}.`);
   }
   return {
     url: json.secure_url,
