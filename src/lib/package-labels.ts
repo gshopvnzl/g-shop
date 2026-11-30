@@ -43,3 +43,9 @@ export function formatPackageDims(lengthCm: DimVal, widthCm: DimVal, heightCm: D
   const parts = [l ? `L ${l}` : null, w ? `An ${w}` : null, h ? `Al ${h}` : null].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
+
+/** Últimos 4 caracteres del tracking para identificar rápidamente el paquete junto a su foto. */
+export function lastFourTracking(code: string): string {
+  const s = code.trim().toUpperCase();
+  return s.length > 4 ? s.slice(-4) : s;
+}

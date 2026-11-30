@@ -10,6 +10,8 @@ export type PackageRow = {
   description: string | null;
   store: string | null;
   packageCount: number;
+  photoUrl: string | null;
+  photoKey: string | null;
   carrier: string | null;
   clientCode: string;
   clientName: string;

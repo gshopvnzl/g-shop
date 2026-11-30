@@ -14,6 +14,7 @@ import { packageEditSchema, packageSchema } from "@/lib/package-schema";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { audit } from "@/services/audit.service";
 import { getSettings } from "@/services/settings.service";
+import { removeFile } from "@/lib/storage";
 
 // ───────────── Búsqueda de clientes ─────────────
 
@@ -218,6 +219,8 @@ export async function registerPackage(formData: FormData) {
           description: p.description ?? existing?.description ?? null,
           store: p.store ?? existing?.store ?? null,
           packageCount: p.packageCount ?? existing?.packageCount ?? 1,
+          photoUrl: p.photoUrl ?? existing?.photoUrl ?? null,
+          photoKey: p.photoKey ?? existing?.photoKey ?? null,
           weightKg: p.weightKg ?? null,
           lengthCm: p.lengthCm ?? null,
           widthCm: p.widthCm ?? null,
@@ -397,6 +400,8 @@ export async function updatePackage(packageId: string, formData: FormData) {
             description: p.description ?? null,
             store: p.store ?? null,
             packageCount: p.packageCount,
+            photoUrl: p.photoUrl ?? null,
+            photoKey: p.photoKey ?? null,
             origin: p.origin,
             orderId,
             weightKg: p.weightKg ?? null,
@@ -416,8 +421,9 @@ export async function updatePackage(packageId: string, formData: FormData) {
           before: { orderId: pkg.orderId, origin: pkg.origin, trackingCode: pkg.trackingCode },
           after: { orderId, origin: p.origin, trackingCode: p.trackingCode },
         });
-        return { clientId: updated.clientId, orderIds: [pkg.orderId, updated.orderId] };
+        return { clientId: updated.clientId, orderIds: [pkg.orderId, updated.orderId], oldPhotoKey: pkg.photoKey && pkg.photoKey !== (p.photoKey ?? null) ? pkg.photoKey : null };
       });
+      if (result.oldPhotoKey) await removeFile(result.oldPhotoKey);
       revalidatePackageViews(result.orderIds, result.clientId);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -456,6 +462,8 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
             description: p.description ?? null,
             store: p.store ?? null,
             packageCount: p.packageCount,
+            photoUrl: p.photoUrl ?? null,
+            photoKey: p.photoKey ?? null,
             origin: p.origin,
             orderId,
             weightKg: p.weightKg ?? null,

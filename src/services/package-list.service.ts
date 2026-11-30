@@ -61,7 +61,7 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     take: opts.take ?? 50,
     skip: opts.skip,
     select: {
-      id: true, clientId: true, trackingCode: true, lotNumber: true, description: true, store: true, packageCount: true, carrier: true,
+      id: true, clientId: true, trackingCode: true, lotNumber: true, description: true, store: true, packageCount: true, photoUrl: true, photoKey: true, carrier: true,
       status: true, origin: true, shipmentType: true,
       weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, receivedAt: true, notes: true,
       orderId: true, order: { select: { number: true } },
@@ -76,6 +76,8 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     description: p.description,
     store: p.store,
     packageCount: p.packageCount,
+    photoUrl: p.photoUrl,
+    photoKey: p.photoKey,
     carrier: p.carrier,
     clientCode: p.client.profile?.clientCode ?? "—",
     clientName: p.client.name,

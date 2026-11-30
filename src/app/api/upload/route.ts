@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/dal";
+import { requireRole } from "@/lib/dal";
+import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { rateLimit } from "@/lib/rate-limit";
 import { saveFile } from "@/lib/storage";
 import { AppError } from "@/lib/errors";
@@ -7,14 +8,14 @@ import { AppError } from "@/lib/errors";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  let admin;
+  let actor;
   try {
-    admin = await requireAdmin();
+    actor = await requireRole(WAREHOUSE_ROLES);
   } catch {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   try {
-    rateLimit(`upload:${admin.id}`, 30, 60_000);
+    rateLimit(`upload:${actor.id}`, 30, 60_000);
     const form = await req.formData();
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "Falta el archivo" }, { status: 400 });

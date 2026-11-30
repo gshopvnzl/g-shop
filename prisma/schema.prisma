@@ -442,6 +442,8 @@ model Package {
   description   String?  // nombre o contenido del paquete
   store         String?  // tienda donde se compró (Amazon, Shein…)
   packageCount  Int      @default(1) // cantidad de paquetes/bultos bajo este tracking
+  photoUrl      String?  // foto del paquete para que el cliente lo identifique (Cloudinary)
+  photoKey      String?  // clave de almacenamiento para poder reemplazar/eliminar la foto
   declaredValue Decimal? @db.Decimal(12, 2) // valor declarado en USD (pre-alerta)
 
   // Null mientras es una pre-alerta: bodega los completa al pesar y medir

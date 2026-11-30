@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PackageCheck } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { OrderLinkSelect } from "@/components/bodega/order-link-select";
+import { PackagePhotoField } from "@/components/bodega/package-photo-field";
 import type { PackageRow } from "@/components/bodega/package-row";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -105,6 +106,7 @@ export function PackageReceiveButton({
             <Field label="Llegada estimada">
               <Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} />
             </Field>
+            <PackagePhotoField initialUrl={row.photoUrl} initialKey={row.photoKey} />
             <Field label="Observaciones de bodega (internas)" className="sm:col-span-2">
               <Textarea name="notes" defaultValue={row.notes ?? ""} className="min-h-[64px]" />
             </Field>

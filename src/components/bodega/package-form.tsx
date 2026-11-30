@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { OrderLinkSelect } from "@/components/bodega/order-link-select";
+import { PackagePhotoField } from "@/components/bodega/package-photo-field";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { registerPackage } from "@/actions/warehouse";
 import { DEFAULT_ORIGINS, SHIPMENT_LABEL, type OriginOption, type PackageOrigin } from "@/lib/constants";
@@ -92,6 +93,7 @@ export function PackageForm({
           <Field label="Ancho (cm)"><Input name="widthCm" inputMode="decimal" required={needsMeasures} /></Field>
           <Field label="Alto (cm)"><Input name="heightCm" inputMode="decimal" required={needsMeasures} /></Field>
         </div>
+        <PackagePhotoField key={`photo-${resetKey}`} />
         <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" className="min-h-[72px]" /></Field>
       </div>
       {last ? <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Registrado: {last}. Puedes escanear el siguiente.</p> : null}

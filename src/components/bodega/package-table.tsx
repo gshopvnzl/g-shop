@@ -16,7 +16,7 @@ import { Toast, type ToastMessage } from "@/components/ui/toast";
 import { bulkUpdatePackageStatus, reassignPackage } from "@/actions/warehouse";
 import { DEFAULT_ORIGINS, PACKAGE_STATUS_LABEL, SHIPMENT_LABEL, type OriginOption } from "@/lib/constants";
 import { allowedNextStatuses } from "@/lib/package-flow";
-import { getPackageStatusLabel } from "@/lib/package-labels";
+import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 
 export type { PackageRow } from "@/components/bodega/package-row";
 
@@ -114,21 +114,42 @@ export function PackageTable({
               return (
                 <tr key={r.id} className="align-top hover:bg-muted/40">
                   <td className="px-3 py-3"><input type="checkbox" aria-label={`Seleccionar ${r.trackingCode}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
-                  <td className="px-3 py-3">
-                    <span className="font-mono text-xs">{r.trackingCode}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {r.packageCount > 1 ? `${r.packageCount} paquetes` : "1 paquete"}
-                      {r.store ? ` · ${r.store}` : ""}
-                    </span>
-                    {r.description ? <span className="block text-xs text-muted-foreground">{r.description}</span> : null}
-                    {r.lotNumber ? <span className="block text-xs text-muted-foreground">Lote {r.lotNumber}</span> : null}
-                    {r.orderId && r.orderNumber ? (
-                      role === "ADMIN" ? (
-                        <Link href={`/admin/orders/${r.orderId}`} className="mt-1 inline-block rounded-full border border-brand/40 bg-accent/60 px-2 py-0.5 text-xs font-medium hover:bg-accent">Orden #{r.orderNumber}</Link>
-                      ) : (
-                        <span className="mt-1 inline-block rounded-full border border-brand/40 bg-accent/60 px-2 py-0.5 text-xs font-medium">Orden #{r.orderNumber}</span>
-                      )
-                    ) : null}
+                  <td className="px-3.5 py-3.5">
+                    <div className="flex items-start gap-2.5">
+                      {r.photoUrl ? (
+                        <a
+                          href={r.photoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Ver foto del paquete"
+                          className="shrink-0 overflow-hidden rounded-lg border bg-muted"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={r.photoUrl} alt={`Foto ${lastFourTracking(r.trackingCode)}`} className="h-11 w-11 object-cover" />
+                        </a>
+                      ) : null}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs">{r.trackingCode}</span>
+                          <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-foreground">
+                            …{lastFourTracking(r.trackingCode)}
+                          </span>
+                        </div>
+                        <span className="block text-xs text-muted-foreground">
+                          {r.packageCount > 1 ? `${r.packageCount} paquetes` : "1 paquete"}
+                          {r.store ? ` · ${r.store}` : ""}
+                        </span>
+                        {r.description ? <span className="block text-xs text-muted-foreground">{r.description}</span> : null}
+                        {r.lotNumber ? <span className="block text-xs text-muted-foreground">Lote {r.lotNumber}</span> : null}
+                        {r.orderId && r.orderNumber ? (
+                          role === "ADMIN" ? (
+                            <Link href={`/admin/orders/${r.orderId}`} className="mt-1 inline-block rounded-full border border-brand/40 bg-accent/60 px-2 py-0.5 text-xs font-medium hover:bg-accent">Orden #{r.orderNumber}</Link>
+                          ) : (
+                            <span className="mt-1 inline-block rounded-full border border-brand/40 bg-accent/60 px-2 py-0.5 text-xs font-medium">Orden #{r.orderNumber}</span>
+                          )
+                        ) : null}
+                      </div>
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3.5"><span className="font-mono text-xs">{r.clientCode}</span><br />{r.clientName}</td>
                   <td className="whitespace-nowrap px-3.5 py-3.5">

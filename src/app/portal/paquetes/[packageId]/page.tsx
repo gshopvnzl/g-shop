@@ -18,7 +18,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   const p = await prisma.package.findFirst({
     where: { id: packageId, clientId: me.id },
     select: {
-      id: true, trackingCode: true, carrier: true, description: true, store: true, packageCount: true, lotNumber: true, origin: true, status: true, shipmentType: true,
+      id: true, trackingCode: true, carrier: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
       order: { select: { id: true, number: true } },
       weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
       history: { orderBy: { createdAt: "asc" }, select: { id: true, toStatus: true, createdAt: true } }, // sin notas ni empleado
@@ -32,7 +32,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
       <ul>
         <PackageCard
           pkg={{
-            id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, lotNumber: p.lotNumber,
+            id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, lotNumber: p.lotNumber,
             origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
             weightKg: p.weightKg?.toString() ?? null,
             dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),

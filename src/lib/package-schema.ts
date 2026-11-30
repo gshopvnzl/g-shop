@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { decPos, optStr } from "@/lib/validators";
+import { IMAGE_STORAGE_URL_RE, STORAGE_KEY_RE } from "@/lib/storage";
 
 const empty = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optDate = z.preprocess(empty, z.coerce.date().optional());
+const optPhotoUrl = z.preprocess(empty, z.string().trim().regex(IMAGE_STORAGE_URL_RE, "URL de foto no válida").optional());
+const optPhotoKey = z.preprocess(empty, z.string().trim().regex(STORAGE_KEY_RE, "Clave de foto no válida").optional());
 
 const trackingCode = z
   .string({ required_error: "El número de tracking es obligatorio" })
@@ -57,6 +60,8 @@ export const packageSchema = z
     initialStatus: z.enum(["PRE_ALERT", "RECEIVED_AT_WAREHOUSE", "IN_TRANSIT", "READY_FOR_PICKUP"]).default("RECEIVED_AT_WAREHOUSE"),
     estimatedArrivalDate: optDate,
     notes: optStr,
+    photoUrl: optPhotoUrl,
+    photoKey: optPhotoKey,
   })
   .refine((d) => d.clientId || d.clientCode, { path: ["clientCode"], message: "Indica el código del cliente" })
   .superRefine((d, ctx) => {
@@ -83,6 +88,8 @@ export const packageEditSchema = z.object({
   shipmentType: z.enum(["AIR", "SEA", "EXPRESS"], { required_error: "Elige el tipo de envío" }),
   estimatedArrivalDate: optDate,
   notes: optStr,
+  photoUrl: optPhotoUrl,
+  photoKey: optPhotoKey,
 });
 
 /** Pre-alerta creada por el cliente desde el portal: tracking, tienda y cantidad obligatorios; peso y medidas opcionales. */

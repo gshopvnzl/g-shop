@@ -121,7 +121,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       skip: (page - 1) * PAGE_SIZE,
       // `notes` (observaciones internas de bodega) NO se selecciona
       select: {
-        id: true, trackingCode: true, description: true, store: true, packageCount: true, lotNumber: true, origin: true, status: true, shipmentType: true,
+        id: true, trackingCode: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
         weightKg: true, lengthCm: true, widthCm: true, heightCm: true,
         estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
         order: { select: { id: true, number: true } }, // orden vinculada (badge «Orden #10»)
@@ -131,7 +131,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
   ]);
 
   const list: ClientPackage[] = pkgs.map((p) => ({
-    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, lotNumber: p.lotNumber,
+    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, lotNumber: p.lotNumber,
     origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
     weightKg: p.weightKg?.toString() ?? null,
     dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),

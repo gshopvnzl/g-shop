@@ -6,7 +6,7 @@ import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { SHIPMENT_LABEL } from "@/lib/constants";
 import { PACKAGE_STATUSES } from "@/lib/package-flow";
-import { getPackageStatusLabel } from "@/lib/package-labels";
+import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 import { cn, formatDate } from "@/lib/utils";
 
 export type ClientPackage = {
@@ -15,6 +15,7 @@ export type ClientPackage = {
   description: string | null;
   store: string | null;
   packageCount: number;
+  photoUrl?: string | null;
   lotNumber: string | null;
   origin: PackageOrigin;
   status: PackageStatus;
@@ -61,17 +62,49 @@ export function OrderBadge({ order }: { order: { id: string; number: number } })
 }
 
 export function PackageCard({ pkg }: { pkg: ClientPackage }) {
+  const last4 = lastFourTracking(pkg.trackingCode);
   return (
     <li className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1.5">
-          <Link href={`/portal/paquetes/${pkg.id}`} className="font-medium hover:text-primary hover:underline">{pkg.description ?? pkg.trackingCode}</Link>
-          <p className="font-mono text-xs text-muted-foreground">
-            {pkg.trackingCode}{pkg.store ? ` · ${pkg.store}` : ""}{pkg.lotNumber ? ` · Lote ${pkg.lotNumber}` : ""}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <OriginBadge origin={pkg.origin} />
-            {pkg.order ? <OrderBadge order={pkg.order} /> : null}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3.5">
+          {pkg.photoUrl ? (
+            <a
+              href={pkg.photoUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="Ver foto del paquete en grande"
+              className="group relative shrink-0 overflow-hidden rounded-xl border bg-muted shadow-sm"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pkg.photoUrl}
+                alt={`Foto del paquete ${last4}`}
+                className="h-20 w-20 object-cover transition-transform group-hover:scale-105"
+              />
+              <span className="absolute bottom-1 right-1 rounded bg-primary/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-foreground">
+                …{last4}
+              </span>
+            </a>
+          ) : null}
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/portal/paquetes/${pkg.id}`} className="font-semibold hover:text-primary hover:underline">
+                {pkg.description ?? pkg.trackingCode}
+              </Link>
+              <span
+                title={`Últimos 4 dígitos del tracking: ${last4}`}
+                className="inline-flex items-center rounded-md bg-primary px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-primary-foreground"
+              >
+                Últ. 4: {last4}
+              </span>
+            </div>
+            <p className="font-mono text-xs text-muted-foreground">
+              {pkg.trackingCode}{pkg.store ? ` · ${pkg.store}` : ""}{pkg.lotNumber ? ` · Lote ${pkg.lotNumber}` : ""}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <OriginBadge origin={pkg.origin} />
+              {pkg.order ? <OrderBadge order={pkg.order} /> : null}
+            </div>
           </div>
         </div>
         <PackageStatusBadge status={pkg.status} origin={pkg.origin} />

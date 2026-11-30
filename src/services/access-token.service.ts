@@ -57,7 +57,7 @@ export async function findOrderByToken(token: string) {
   // Paquetes en bodega: los vinculados a ESTA orden; si no hay ninguno, los paquetes activos del cliente que no
   // pertenezcan a otra orden. Sin `notes` (internas) ni datos de empleados.
   const pkgSelect = {
-    id: true, trackingCode: true, description: true, store: true, origin: true, status: true, shipmentType: true,
+    id: true, trackingCode: true, description: true, store: true, photoUrl: true, origin: true, status: true, shipmentType: true,
     weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, receivedAt: true, deliveredDate: true,
   } satisfies Prisma.PackageSelect;
   let packages = await prisma.package.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, select: pkgSelect });

@@ -27,7 +27,7 @@ export default async function PortalPage(props: { params: Promise<{ token: strin
   if (!data) notFound(); // mismo 404 para enlace inexistente, vencido o revocado
   const { order, packages: rawPackages, packagesMode } = data;
   const packages: OrderPackage[] = rawPackages.map((p) => ({
-    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, origin: p.origin, status: p.status, shipmentType: p.shipmentType,
+    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, photoUrl: p.photoUrl, origin: p.origin, status: p.status, shipmentType: p.shipmentType,
     weightKg: p.weightKg?.toString() ?? null,
     dims: p.lengthCm && p.widthCm && p.heightCm ? `${p.lengthCm.toString()} × ${p.widthCm.toString()} × ${p.heightCm.toString()}` : null,
     estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate,
