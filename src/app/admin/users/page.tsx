@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ActionButton } from "@/components/action-button";
 import { ActionForm } from "@/components/action-form";
@@ -8,6 +9,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   createWarehouseUser,
+  deleteWarehouseUser,
   resetWarehousePassword,
   toggleWarehouseUser,
   updateWarehouseUserOrigin,
@@ -78,6 +80,14 @@ export default async function TeamPage() {
                       </Badge>
                       <ActionButton action={toggleWarehouseUser.bind(null, u.id)} confirmMessage={u.isActive ? "¿Desactivar el acceso de este empleado?" : undefined}>
                         {u.isActive ? "Desactivar" : "Activar"}
+                      </ActionButton>
+                      <ActionButton
+                        action={deleteWarehouseUser.bind(null, u.id)}
+                        variant="ghost"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        confirmMessage={`¿Eliminar permanentemente al empleado ${u.name}? Se quitará su acceso y se liberará su correo.`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Eliminar
                       </ActionButton>
                     </div>
                   </div>

@@ -99,3 +99,48 @@ export async function resetWarehousePassword(userId: string, formData: FormData)
     revalidatePath("/admin/users");
   });
 }
+
+/** Elimina un empleado de bodega (solo ADMIN). Libera su correo y revoca su acceso al instante. */
+export async function deleteWarehouseUser(userId: string) {
+  return safe(async () => {
+    const admin = await requireAdmin();
+    const u = await prisma.user.findFirst({
+      where: { id: userId, role: "WAREHOUSE", deletedAt: null },
+      select: { id: true, name: true, email: true },
+    });
+    if (!u) throw new AppError("NOT_FOUND", "Empleado no encontrado.");
+
+    await prisma.$transaction(async (tx) => {
+      const [pkgCount, histCount, auditCount] = await Promise.all([
+        tx.package.count({ where: { receivedById: u.id } }),
+        tx.packageStatusHistory.count({ where: { changedById: u.id } }),
+        tx.auditLog.count({ where: { actorId: u.id } }),
+      ]);
+
+      if (pkgCount === 0 && histCount === 0 && auditCount === 0) {
+        await tx.user.delete({ where: { id: u.id } });
+      } else {
+        await tx.user.update({
+          where: { id: u.id },
+          data: {
+            isActive: false,
+            deletedAt: new Date(),
+            email: null,
+            passwordHash: null,
+          },
+        });
+      }
+
+      await audit(tx, {
+        actorId: admin.id,
+        action: "staff.deleted",
+        entity: "User",
+        entityId: u.id,
+        before: { name: u.name, email: u.email, role: "WAREHOUSE" },
+      });
+    });
+
+    revalidatePath("/admin/users");
+    revalidatePath("/bodega");
+  });
+}
