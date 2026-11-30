@@ -191,9 +191,14 @@ export function PackageTable({
                         ) : null}
                         <span className="block text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "sin medidas"}</span>
                         {r.quote ? (
-                          <span className="mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
                             ${r.quote.totalUsd}
                             {r.quote.rateCurrency === "EUR" ? ` (€${r.quote.sourceTotal})` : ""}
+                            {r.quote.isPreferential ? (
+                              <span title={`Tarifa preferencial: ${r.quote.sign}${r.quote.ratePerUnit}/${r.quote.unitLabel}`} className="rounded bg-amber-200 px-1 font-sans text-[9px] font-bold text-amber-950">
+                                PREF
+                              </span>
+                            ) : null}
                           </span>
                         ) : null}
                       </>

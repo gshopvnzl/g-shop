@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Calculator } from "lucide-react";
+import { Calculator, RotateCcw, Sparkles } from "lucide-react";
 import { Field, Input } from "@/components/ui/input";
 import type { OriginOption } from "@/lib/constants";
 import {
@@ -21,6 +21,7 @@ export function PackageRateCalculator({
   defaultLengthCm = "",
   defaultWidthCm = "",
   defaultHeightCm = "",
+  defaultRatePerKg = null,
   autoFocusMeasure = false,
 }: {
   originCode: string;
@@ -30,23 +31,35 @@ export function PackageRateCalculator({
   defaultLengthCm?: string | null;
   defaultWidthCm?: string | null;
   defaultHeightCm?: string | null;
+  defaultRatePerKg?: string | null;
   autoFocusMeasure?: boolean;
 }) {
+  const cfg = origins.find((o) => o.code.toUpperCase() === originCode.toUpperCase());
+  const officialRate = cfg?.ratePerKg ?? null;
+
+  const hasInitialPreferential = Boolean(
+    defaultRatePerKg && (!officialRate || Number(defaultRatePerKg) !== Number(officialRate)),
+  );
+
   const [weightKg, setWeightKg] = useState<string>(defaultWeightKg ?? "");
   const [volumeAmount, setVolumeAmount] = useState<string>(defaultVolumeAmount ?? "");
   const [lengthCm, setLengthCm] = useState<string>(defaultLengthCm ?? "");
   const [widthCm, setWidthCm] = useState<string>(defaultWidthCm ?? "");
   const [heightCm, setHeightCm] = useState<string>(defaultHeightCm ?? "");
 
-  const cfg = origins.find((o) => o.code.toUpperCase() === originCode.toUpperCase());
+  const [isPreferential, setIsPreferential] = useState<boolean>(hasInitialPreferential);
+  const [customRate, setCustomRate] = useState<string>(
+    hasInitialPreferential ? (defaultRatePerKg ?? "") : (officialRate ?? ""),
+  );
+
   const originLabel = cfg?.label ?? originCode;
   const rateUnit = normalizeRateUnit(cfg?.rateUnit ?? defaultUnitForOrigin(originCode), originCode);
   const rateCurrency = normalizeRateCurrency(cfg?.rateCurrency, originCode);
-  const ratePerUnit = cfg?.ratePerKg ?? null;
   const exchangeToUsd = cfg?.usdExchangeRate ?? (rateCurrency === "EUR" ? "1.08" : "1");
 
   const sign = currencySign(rateCurrency);
   const uLabel = unitShortLabel(rateUnit);
+  const activeRate = isPreferential ? customRate : officialRate;
 
   const autoVolume =
     rateUnit !== "KG" ? computeVolumeFromCm(lengthCm, widthCm, heightCm, rateUnit) : null;
@@ -65,18 +78,19 @@ export function PackageRateCalculator({
     lengthCm,
     widthCm,
     heightCm,
-    ratePerKg: ratePerUnit,
+    ratePerKg: activeRate,
     rateCurrency,
     exchangeToUsd,
     originCode,
+    isPreferential,
   });
 
-  const oneUnitPreview = ratePerUnit
+  const oneUnitPreview = activeRate
     ? computePackageQuote({
         rateUnit,
         weightKg: "1",
         volumeAmount: "1",
-        ratePerKg: ratePerUnit,
+        ratePerKg: activeRate,
         rateCurrency,
         exchangeToUsd,
         originCode,
@@ -85,24 +99,97 @@ export function PackageRateCalculator({
 
   return (
     <div className="space-y-3.5 rounded-xl border border-brand/35 bg-accent/25 p-4 sm:col-span-2">
-      {/* Encabezado con la tarifa general oficial de la bodega seleccionada */}
+      {/* Encabezado con tarifa general oficial + botón de tarifa preferencial manual */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-foreground">
           <Calculator className="h-4 w-4 text-brand-strong" />
           Bodega {originLabel} · Cobro por {rateUnit === "KG" ? "Kilo (kg)" : rateUnit === "CBM" ? "Metro Cúbico (CBM)" : "Pie Cúbico (ft³)"}
         </span>
 
-        {oneUnitPreview ? (
-          <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-900">
-            Tarifa oficial: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
-            {rateCurrency === "EUR" ? ` (≈ $${oneUnitPreview.ratePerUnitUsd} / ${uLabel})` : ""}
-          </span>
-        ) : (
-          <span className="rounded-md border border-dashed bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
-            Configura la tarifa de {originLabel} en Ajustes
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isPreferential ? (
+            <>
+              {oneUnitPreview ? (
+                <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-900">
+                  Tarifa oficial: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
+                  {rateCurrency === "EUR" ? ` (≈ $${oneUnitPreview.ratePerUnitUsd} / ${uLabel})` : ""}
+                </span>
+              ) : (
+                <span className="rounded-md border border-dashed bg-card px-2.5 py-1 text-xs text-muted-foreground">
+                  Sin tarifa oficial en Ajustes
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomRate(officialRate ?? "");
+                  setIsPreferential(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-brand/50 bg-card px-2.5 py-1 text-xs font-semibold text-brand-strong shadow-sm transition hover:bg-accent"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Tarifa preferencial
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
+                <Sparkles className="h-3.5 w-3.5" />
+                Tarifa preferencial activa
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPreferential(false);
+                  setCustomRate("");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Usar tarifa oficial{officialRate ? ` (${sign}${Number(officialRate).toFixed(2)}/${uLabel})` : ""}
+              </button>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* Campo manual cuando se activa la Tarifa Preferencial para este cliente/paquete */}
+      {isPreferential ? (
+        <div className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-3">
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+            <Field
+              label={`Tarifa preferencial manual (${sign} por ${uLabel})`}
+              hint={
+                officialRate
+                  ? `Reemplaza la tarifa oficial (${sign}${Number(officialRate).toFixed(2)}/${uLabel}) solo para este paquete.`
+                  : "Ingresa la tarifa especial para este paquete."
+              }
+            >
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-amber-900">
+                  {sign}
+                </span>
+                <Input
+                  name="ratePerKg"
+                  inputMode="decimal"
+                  value={customRate}
+                  onChange={(e) => setCustomRate(e.target.value)}
+                  placeholder={officialRate ?? "0.00"}
+                  required
+                  className="border-amber-400 bg-white pl-8 font-mono text-base font-bold"
+                />
+              </div>
+            </Field>
+            {oneUnitPreview && rateCurrency === "EUR" ? (
+              <p className="pb-1 font-mono text-xs font-semibold text-amber-950">
+                Equivale a <strong>${oneUnitPreview.ratePerUnitUsd} / {uLabel}</strong> en dólares ($)
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <input type="hidden" name="ratePerKg" value="" />
+      )}
 
       {/* Campos de medida/peso (todos opcionales) */}
       <div className={`grid gap-3 ${rateUnit === "KG" ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
@@ -175,7 +262,13 @@ export function PackageRateCalculator({
       {quote ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50/95 px-3.5 py-2.5 text-sm text-emerald-950">
           <div className="font-mono text-xs sm:text-sm">
-            <strong>{quote.quantity} {quote.unitLabel}</strong> × <strong>{sign}{quote.ratePerUnit}/{quote.unitLabel}</strong>
+            <strong>{quote.quantity} {quote.unitLabel}</strong> ×{" "}
+            <strong>{sign}{quote.ratePerUnit}/{quote.unitLabel}</strong>
+            {isPreferential ? (
+              <span className="ml-1.5 rounded bg-amber-200/80 px-1.5 py-0.5 font-sans text-[10px] font-bold uppercase text-amber-950">
+                Preferencial
+              </span>
+            ) : null}
             {quote.rateCurrency === "EUR" ? (
               <span>
                 {" "}
@@ -200,8 +293,8 @@ export function PackageRateCalculator({
       ) : oneUnitPreview ? (
         <p className="text-xs text-muted-foreground">
           {rateUnit === "KG"
-            ? `Al ingresar el peso en kg se calculará automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${rateCurrency === "EUR" ? ` ($${oneUnitPreview.ratePerUnitUsd}/kg)` : ""}.`
-            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a $${oneUnitPreview.ratePerUnit}/${uLabel}.`}
+            ? `Ingresa el peso en kg para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${rateCurrency === "EUR" ? ` ($${oneUnitPreview.ratePerUnitUsd}/kg)` : ""}${isPreferential ? " (tarifa preferencial)" : ""}.`
+            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a $${oneUnitPreview.ratePerUnit}/${uLabel}${isPreferential ? " (tarifa preferencial)" : ""}.`}
         </p>
       ) : null}
     </div>

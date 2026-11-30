@@ -184,13 +184,16 @@ async function buildQuoteData(input: {
   lengthCm?: string | null;
   widthCm?: string | null;
   heightCm?: string | null;
+  customRatePerKg?: string | null;
 }) {
   const origins = await getAllOrigins();
   const originCfg = origins.find((o) => o.code.toUpperCase() === input.origin.toUpperCase());
 
   const rateUnit = normalizeRateUnit(originCfg?.rateUnit ?? defaultUnitForOrigin(input.origin), input.origin);
   const rateCurrency = normalizeRateCurrency(originCfg?.rateCurrency, input.origin);
-  const ratePerKg = originCfg?.ratePerKg ?? null;
+  // Si se ingresó una tarifa preferencial manual para este paquete se guarda; si no, queda null (= usa tarifa general de Ajustes)
+  const customRate = input.customRatePerKg?.trim() ? input.customRatePerKg.trim() : null;
+  const effectiveRate = customRate ?? originCfg?.ratePerKg ?? null;
   const rateExchangeToUsd = rateCurrency === "USD" ? "1" : (originCfg?.usdExchangeRate ?? "1.08");
 
   const quote = computePackageQuote({
@@ -200,17 +203,17 @@ async function buildQuoteData(input: {
     lengthCm: input.lengthCm,
     widthCm: input.widthCm,
     heightCm: input.heightCm,
-    ratePerKg,
+    ratePerKg: effectiveRate,
     rateCurrency,
     exchangeToUsd: rateExchangeToUsd,
     originCode: input.origin,
   });
 
   return {
-    rateUnit: ratePerKg ? rateUnit : null,
-    rateCurrency: ratePerKg ? rateCurrency : null,
-    ratePerKg: ratePerKg ?? null,
-    rateExchangeToUsd: ratePerKg ? rateExchangeToUsd : null,
+    rateUnit: effectiveRate ? rateUnit : null,
+    rateCurrency: effectiveRate ? rateCurrency : null,
+    ratePerKg: customRate,
+    rateExchangeToUsd: effectiveRate ? rateExchangeToUsd : null,
     quotedUsd: quote ? quote.totalUsd : null,
   };
 }
@@ -266,6 +269,7 @@ export async function registerPackage(formData: FormData) {
           lengthCm: effectiveLen,
           widthCm: effectiveWid,
           heightCm: effectiveHei,
+          customRatePerKg: p.ratePerKg ?? existing?.ratePerKg?.toString() ?? null,
         });
 
         const data = {
@@ -450,6 +454,7 @@ export async function updatePackage(packageId: string, formData: FormData) {
           lengthCm: p.lengthCm ?? null,
           widthCm: p.widthCm ?? null,
           heightCm: p.heightCm ?? null,
+          customRatePerKg: p.ratePerKg ?? null,
         });
 
         const updated = await tx.package.update({
@@ -690,6 +695,7 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
           lengthCm: p.lengthCm ?? null,
           widthCm: p.widthCm ?? null,
           heightCm: p.heightCm ?? null,
+          customRatePerKg: p.ratePerKg ?? null,
         });
 
         const updated = await tx.package.update({

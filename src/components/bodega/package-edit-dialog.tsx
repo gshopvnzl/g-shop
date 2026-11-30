@@ -67,6 +67,7 @@ export function PackageEditButton({
               defaultLengthCm={row.lengthCm}
               defaultWidthCm={row.widthCm}
               defaultHeightCm={row.heightCm}
+              defaultRatePerKg={row.ratePerKg}
             />
             <Field label="Llegada estimada" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} /></Field>
             <PackagePhotoField initialUrl={row.photoUrl} initialKey={row.photoKey} />

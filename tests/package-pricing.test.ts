@@ -87,6 +87,12 @@ describe("tarifas generales por bodega: Colombia (kg €), China (CBM $) y USA (
 
     const usQuote = resolvePackageQuote({ origin: "USA", volumeAmount: "3" }, origins);
     expect(usQuote?.totalUsd).toBe("66.00");
+    expect(usQuote?.isPreferential).toBe(false);
+
+    // Si se asigna una tarifa preferencial manual al paquete (ej. $600/CBM en vez de $450/CBM o $620 en vez de $710), prima la preferencial
+    const prefChina = resolvePackageQuote({ origin: "CHINA", volumeAmount: "0.2", ratePerKg: "350.00" }, origins);
+    expect(prefChina?.totalUsd).toBe("70.00");
+    expect(prefChina?.isPreferential).toBe(true);
 
     expect(currencySign("EUR")).toBe("€");
     expect(currencySign("USD")).toBe("$");

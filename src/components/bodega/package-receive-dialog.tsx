@@ -66,6 +66,7 @@ export function PackageReceiveButton({
               defaultLengthCm={row.lengthCm}
               defaultWidthCm={row.widthCm}
               defaultHeightCm={row.heightCm}
+              defaultRatePerKg={row.ratePerKg}
               autoFocusMeasure
             />
             <Field label="Cantidad de paquetes" className="sm:col-span-2">

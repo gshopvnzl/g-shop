@@ -102,6 +102,8 @@ export type PackageQuote = {
   sourceTotal: string;
   /** Total final expresado en dólares ($) */
   totalUsd: string;
+  /** Indica si se aplicó una tarifa preferencial manual distinta a la oficial */
+  isPreferential?: boolean;
 };
 
 export function computePackageQuote(input: {
@@ -115,6 +117,7 @@ export function computePackageQuote(input: {
   rateCurrency?: string | null;
   exchangeToUsd?: unknown;
   originCode?: string | null;
+  isPreferential?: boolean;
 }): PackageQuote | null {
   const rate = parsePosDecimal(input.ratePerKg);
   if (!rate) return null;
@@ -159,12 +162,14 @@ export function computePackageQuote(input: {
     exchangeToUsd: fx.toFixed(4).replace(/\.?0+$/, "") || "1",
     sourceTotal: sourceTotal.toFixed(2),
     totalUsd: totalUsd.toFixed(2),
+    isPreferential: Boolean(input.isPreferential),
   };
 }
 
 /**
- * Resuelve la cotización de un paquete usando la tarifa general configurada en Ajustes para esa bodega
- * (o el snapshot guardado en el paquete si ya fue facturado).
+ * Resuelve la cotización de un paquete:
+ * - Si el paquete tiene una tarifa preferencial manual guardada (`pkg.ratePerKg`), usa esa tarifa preferencial.
+ * - Si no (`pkg.ratePerKg` es null), aplica la tarifa general vigente configurada en Ajustes para esa bodega.
  */
 export function resolvePackageQuote(
   pkg: {
@@ -182,14 +187,18 @@ export function resolvePackageQuote(
   origins?: Pick<OriginOption, "code" | "rateUnit" | "rateCurrency" | "ratePerKg" | "usdExchangeRate">[],
 ): PackageQuote | null {
   const originCfg = origins?.find((o) => o.code.toUpperCase() === (pkg.origin ?? "").toUpperCase());
-  // Siempre prioriza la tarifa general vigente de la bodega en Ajustes si está configurada; si no, usa la guardada
+  const customRate = parsePosDecimal(pkg.ratePerKg);
+  const officialRate = parsePosDecimal(originCfg?.ratePerKg);
+
   const rateUnit = originCfg?.rateUnit ?? pkg.rateUnit ?? defaultUnitForOrigin(pkg.origin);
-  const ratePerKg = parsePosDecimal(originCfg?.ratePerKg) ? originCfg?.ratePerKg : pkg.ratePerKg;
   const rateCurrency =
     originCfg?.rateCurrency ?? pkg.rateCurrency ?? (pkg.origin?.toUpperCase() === "COLOMBIA" ? "EUR" : "USD");
   const exchangeToUsd = parsePosDecimal(originCfg?.usdExchangeRate)
     ? originCfg?.usdExchangeRate
     : pkg.rateExchangeToUsd;
+
+  const isPreferential = Boolean(customRate && (!officialRate || !customRate.eq(officialRate)));
+  const effectiveRate = customRate ? pkg.ratePerKg : originCfg?.ratePerKg;
 
   return computePackageQuote({
     rateUnit,
@@ -198,9 +207,10 @@ export function resolvePackageQuote(
     lengthCm: pkg.lengthCm,
     widthCm: pkg.widthCm,
     heightCm: pkg.heightCm,
-    ratePerKg,
+    ratePerKg: effectiveRate,
     rateCurrency,
     exchangeToUsd,
     originCode: pkg.origin,
+    isPreferential,
   });
 }
