@@ -100,29 +100,31 @@ export function AdminNav({
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-5 py-4 md:block md:py-5">
         <Link href="/admin" aria-label="Ir al resumen" className="flex items-center gap-2.5">
           {logoUrl ? (
-            <BrandLogo name={businessName} logoUrl={logoUrl} className="h-10 md:h-11" />
-          ) : (
+            <BrandLogo name={businessName || "Logo"} logoUrl={logoUrl} className="h-12 md:h-14" />
+          ) : businessName.trim() ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/brand/logo-mark.png"
-                alt={businessName || "Logo"}
+                alt={businessName}
                 className="h-11 w-11 shrink-0 scale-125 object-contain"
               />
-              <div className="min-w-0 leading-tight">
-                {businessName.trim() ? (
-                  <p className="truncate font-display text-lg font-bold tracking-tight text-foreground">{businessName}</p>
-                ) : null}
-                <p className="text-[11px] font-medium text-muted-foreground">Panel de gestión</p>
-              </div>
+              <p className="truncate font-display text-lg font-bold tracking-tight text-foreground">{businessName}</p>
             </>
+          ) : (
+            <span className="inline-flex h-14 w-24 items-center justify-start overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-mark.png"
+                alt="Logo"
+                className="h-20 w-20 shrink-0 scale-125 object-contain"
+              />
+            </span>
           )}
         </Link>
-        {logoUrl ? (
-          <span className="inline-flex items-center rounded-full bg-accent/60 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-accent-foreground md:mt-2.5">
-            Panel de gestión
-          </span>
-        ) : null}
+        <span className="inline-flex items-center rounded-full bg-accent/60 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-accent-foreground md:mt-2.5">
+          Panel de gestión
+        </span>
       </div>
 
       {/* Navegación móvil (horizontal) */}
