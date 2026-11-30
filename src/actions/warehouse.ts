@@ -1,0 +1,501 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { Prisma, type PackageStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/dal";
+import { AppError, safe } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { resolveClientCode } from "@/lib/client-code";
+import { nationalIdCandidates } from "@/lib/national-id";
+import { WAREHOUSE_ROLES } from "@/lib/roles";
+import { formToObject } from "@/lib/validators";
+import { packageEditSchema, packageSchema } from "@/lib/package-schema";
+import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
+import { audit } from "@/services/audit.service";
+import { getSettings } from "@/services/settings.service";
+
+// ───────────── Búsqueda de clientes ─────────────
+
+export type ClientHit = {
+  id: string;
+  clientCode: string;
+  fullName: string;
+  nationalId: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  packagesAtWarehouse: number;
+};
+
+// Selección MÍNIMA: bodega no necesita (ni debe ver) órdenes, pagos ni notas internas.
+const hitSelect = {
+  id: true,
+  name: true,
+  phone: true,
+  profile: { select: { clientCode: true, nationalId: true, addressLine1: true, city: true, state: true } },
+  _count: { select: { packages: { where: { status: { not: "DELIVERED" } } } } },
+} satisfies Prisma.UserSelect;
+
+type Row = Prisma.UserGetPayload<{ select: typeof hitSelect }>;
+
+const toHit = (u: Row): ClientHit => ({
+  id: u.id,
+  clientCode: u.profile?.clientCode ?? "—",
+  fullName: u.name,
+  nationalId: u.profile?.nationalId ?? null,
+  phone: u.phone,
+  address: u.profile?.addressLine1 ?? null,
+  city: u.profile?.city ?? null,
+  state: u.profile?.state ?? null,
+  packagesAtWarehouse: u._count.packages,
+});
+
+export async function searchClients(
+  rawQuery: string,
+): Promise<{ ok: true; clients: ClientHit[] } | { ok: false; error: string }> {
+  let actor;
+  try {
+    actor = await requireRole(WAREHOUSE_ROLES);
+  } catch {
+    return { ok: false, error: "No autorizado" };
+  }
+  try {
+    rateLimit(`wh-search:${actor.id}`, 120, 60_000);
+  } catch {
+    return { ok: false, error: "Demasiadas búsquedas seguidas. Espera un momento." };
+  }
+
+  const q = String(rawQuery ?? "").trim().slice(0, 60);
+  if (q.length < 2) return { ok: true, clients: [] };
+
+  const base = { role: "CLIENT" as const, deletedAt: null, isActive: true };
+  const prefix = (await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { clientCodePrefix: true } }))?.clientCodePrefix ?? "GS";
+
+  // 1) Coincidencia EXACTA por índices únicos (código o cédula): instantánea
+  // resolveClientCode entiende "1042", "cli 1042" y también códigos con otro prefijo (p. ej. antiguos "GS-1042")
+  const exactOr: Prisma.UserWhereInput[] = [
+    { profile: { nationalId: { in: nationalIdCandidates(q) } } },
+    { profile: { clientCode: resolveClientCode(q, prefix) } },
+  ];
+
+  const exact = await prisma.user.findMany({ where: { ...base, OR: exactOr }, select: hitSelect, take: 5 });
+  if (exact.length > 0 || q.length < 3) return { ok: true, clients: exact.map(toHit) };
+
+  // 2) Respaldo por nombre/teléfono (solo si no hubo coincidencia exacta)
+  const digits = q.replace(/\D/g, "");
+  const fuzzy = await prisma.user.findMany({
+    where: {
+      ...base,
+      OR: [{ name: { contains: q, mode: "insensitive" } }, ...(digits.length >= 4 ? [{ phone: { contains: digits } }] : [])],
+    },
+    select: hitSelect,
+    orderBy: { name: "asc" },
+    take: 8,
+  });
+  return { ok: true, clients: fuzzy.map(toHit) };
+}
+
+// ───────────── Sincronización: revalidar todas las vistas que muestran paquetes ─────────────
+
+/** Que el cliente vea el cambio al instante en /portal, en el detalle del paquete y en el seguimiento de su orden. */
+function revalidatePackageViews(orderIds: (string | null | undefined)[] = [], clientId?: string) {
+  revalidatePath("/portal");
+  revalidatePath("/portal/paquetes/[packageId]", "page");
+  revalidatePath("/o/[token]", "page"); // seguimiento público de órdenes (cualquier token)
+  revalidatePath("/admin");
+  revalidatePath("/admin/packages");
+  revalidatePath("/bodega");
+  revalidatePath("/bodega/paquetes");
+  if (clientId) revalidatePath(`/bodega/clientes/${clientId}`);
+  for (const id of new Set(orderIds.filter(Boolean) as string[])) revalidatePath(`/admin/orders/${id}`);
+}
+
+/** Órdenes a las que se puede vincular un paquete: activas (cotizadas, aprobadas, compradas o en tránsito). */
+const LINKABLE_ORDER_STATUSES = ["QUOTED", "APPROVED", "PURCHASED", "IN_TRANSIT"] as const;
+
+export type ClientOrderOption = { id: string; number: number; status: string; summary: string };
+
+/** Resumen corto de productos (sin precios): «Vestido ×1, Bolso ×2 (+3 más)». */
+function summarizeItems(items: { title: string; quantity: number }[]) {
+  const shown = items.slice(0, 2).map((i) => `${i.title} ×${i.quantity}`).join(", ");
+  return items.length > 2 ? `${shown} (+${items.length - 2} más)` : shown || "Sin productos";
+}
+
+/**
+ * Órdenes activas de un cliente para el selector «Vincular a una orden». El cliente se indica por id (ficha de bodega)
+ * o por Código de Cliente (panel admin). `includeOrderId` mantiene visible la orden ya vinculada al editar.
+ */
+export async function getClientOrderOptions(input: { clientId?: string; clientCode?: string; includeOrderId?: string }) {
+  try {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    rateLimit(`wh-orders:${actor.id}`, 120, 60_000);
+  } catch {
+    return { ok: false as const, error: "No autorizado" };
+  }
+  const parsed = z
+    .object({ clientId: z.string().min(1).optional(), clientCode: z.string().trim().min(2).max(20).optional(), includeOrderId: z.string().min(1).optional() })
+    .safeParse(input);
+  if (!parsed.success || (!parsed.data.clientId && !parsed.data.clientCode)) return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[] };
+
+  const prefix = (await getSettings()).clientCodePrefix;
+  const client = await prisma.user.findFirst({
+    where: {
+      role: "CLIENT", deletedAt: null, isActive: true,
+      ...(parsed.data.clientId ? { id: parsed.data.clientId } : { profile: { clientCode: resolveClientCode(parsed.data.clientCode ?? "", prefix) } }),
+    },
+    select: { id: true, name: true },
+  });
+  if (!client) return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[] };
+
+  const orders = await prisma.order.findMany({
+    where: { clientId: client.id, OR: [{ status: { in: [...LINKABLE_ORDER_STATUSES] } }, ...(parsed.data.includeOrderId ? [{ id: parsed.data.includeOrderId }] : [])] },
+    orderBy: { number: "desc" },
+    take: 25,
+    // Solo títulos y cantidades: bodega no ve precios ni totales
+    select: { id: true, number: true, status: true, items: { where: { status: { notIn: ["REJECTED", "UNAVAILABLE"] } }, orderBy: { position: "asc" }, select: { title: true, quantity: true } } },
+  });
+  return {
+    ok: true as const,
+    clientLabel: client.name,
+    orders: orders.map((o) => ({ id: o.id, number: o.number, status: o.status, summary: summarizeItems(o.items) })) as ClientOrderOption[],
+  };
+}
+
+/** Comprueba que la orden es del cliente y está activa (o ya era la vinculada). */
+async function assertLinkableOrder(tx: Prisma.TransactionClient, orderId: string, clientId: string, currentOrderId?: string | null) {
+  const o = await tx.order.findFirst({ where: { id: orderId, clientId }, select: { id: true, status: true } });
+  if (!o) throw new AppError("VALIDATION", "Esa orden no pertenece a este cliente.");
+  if (o.id !== currentOrderId && !(LINKABLE_ORDER_STATUSES as readonly string[]).includes(o.status)) {
+    throw new AppError("VALIDATION", "Solo puedes vincular órdenes activas (cotizadas, aprobadas, compradas o en tránsito).");
+  }
+  return o.id;
+}
+
+// ───────────── Registro de paquetes ─────────────
+
+/**
+ * Registra un paquete recibido. El cliente se identifica por `clientId` (bodega, desde su ficha)
+ * o por `clientCode` (panel admin: basta el Código de Cliente).
+ * Estado «Por recibir» = el shopper ya compró y espera que llegue. Cuando llega, se registra la MISMA guía
+ * y se COMPLETA ese registro (peso, medidas, estado) en lugar de crear un duplicado.
+ */
+export async function registerPackage(formData: FormData) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const p = packageSchema.parse(formToObject(formData));
+
+    const prefix = (await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { clientCodePrefix: true } }))?.clientCodePrefix ?? "GS";
+    const client = await prisma.user.findFirst({
+      where: {
+        role: "CLIENT", deletedAt: null, isActive: true,
+        ...(p.clientId ? { id: p.clientId } : { profile: { clientCode: resolveClientCode(p.clientCode ?? "", prefix) } }),
+      },
+      select: { id: true, name: true, profile: { select: { clientCode: true } } },
+    });
+    if (!client) throw new AppError("NOT_FOUND", "No existe un cliente activo con ese código.");
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const existing = await tx.package.findUnique({
+          where: { clientId_trackingCode: { clientId: client.id, trackingCode: p.trackingCode } },
+        });
+        if (existing && existing.status !== "PRE_ALERT") {
+          throw new AppError("DUPLICATE", "Esa guía ya está registrada para este cliente.");
+        }
+        const isPre = p.initialStatus === "PRE_ALERT";
+        const origin = p.origin ?? (await getSettings(tx)).defaultPackageOrigin;
+        const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, client.id, existing?.orderId) : existing?.orderId ?? null;
+        if (existing && isPre) {
+          throw new AppError("DUPLICATE", "Esa guía ya está registrada como «Por recibir» para este cliente.");
+        }
+
+        const data = {
+          carrier: p.carrier ?? existing?.carrier ?? null,
+          lotNumber: p.lotNumber ?? existing?.lotNumber ?? null,
+          description: p.description ?? existing?.description ?? null,
+          store: p.store ?? existing?.store ?? null,
+          packageCount: p.packageCount ?? existing?.packageCount ?? 1,
+          weightKg: p.weightKg ?? null,
+          lengthCm: p.lengthCm ?? null,
+          widthCm: p.widthCm ?? null,
+          heightCm: p.heightCm ?? null,
+          shipmentType: p.shipmentType,
+          origin,
+          orderId,
+          status: p.initialStatus,
+          receivedAt: isPre ? null : now,
+          readyForPickupAt: p.initialStatus === "READY_FOR_PICKUP" ? now : null,
+          estimatedArrivalDate: p.estimatedArrivalDate ?? existing?.estimatedArrivalDate ?? null,
+          notes: p.notes ?? existing?.notes ?? null,
+          receivedById: isPre ? null : actor.id,
+        };
+
+        const pkg = existing
+          ? await tx.package.update({
+              where: { id: existing.id },
+              data: { ...data, history: { create: { fromStatus: "PRE_ALERT", toStatus: p.initialStatus, changedById: actor.id, note: "Llegó a bodega (estaba por recibir)" } } },
+            })
+          : await tx.package.create({
+              data: {
+                ...data,
+                clientId: client.id,
+                trackingCode: p.trackingCode,
+                history: { create: { fromStatus: null, toStatus: p.initialStatus, changedById: actor.id, note: isPre ? "Compra registrada: por recibir" : "Registrado por bodega" } },
+              },
+            });
+
+        await audit(tx, {
+          actorId: actor.id,
+          action: existing ? "package.arrived" : isPre ? "package.expected" : "package.received",
+          entity: "Package",
+          entityId: pkg.id,
+          after: { clientCode: client.profile?.clientCode ?? null, trackingCode: p.trackingCode, status: p.initialStatus, origin, orderId },
+        });
+        return { pkg, claimed: !!existing };
+      });
+
+      revalidatePackageViews([result.pkg.orderId], client.id);
+      return {
+        packageId: result.pkg.id,
+        trackingCode: result.pkg.trackingCode,
+        clientLabel: `${client.profile?.clientCode ?? ""} ${client.name}`.trim(),
+        claimed: result.claimed,
+      };
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        throw new AppError("DUPLICATE", "Esa guía ya está registrada para este cliente.");
+      }
+      throw e;
+    }
+  });
+}
+
+/** ADMIN: mueve un paquete a otro cliente usando SOLO su Código de Cliente. */
+export async function reassignPackage(packageId: string, formData: FormData) {
+  return safe(async () => {
+    const admin = await requireRole(["ADMIN"]);
+    const raw = z.string().trim().min(2, "Escribe el código del cliente").max(20).parse(formData.get("clientCode"));
+    const prefix = (await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { clientCodePrefix: true } }))?.clientCodePrefix ?? "GS";
+    const code = resolveClientCode(raw, prefix);
+
+    const target = await prisma.user.findFirst({
+      where: { role: "CLIENT", deletedAt: null, isActive: true, profile: { clientCode: code } },
+      select: { id: true, name: true },
+    });
+    if (!target) throw new AppError("NOT_FOUND", `No existe un cliente activo con el código ${code}.`);
+
+    let previous = null as { clientId: string; orderId: string | null } | null; // (cast: se asigna dentro de la transacción)
+    try {
+      await prisma.$transaction(async (tx) => {
+        const pkg = await tx.package.findUniqueOrThrow({ where: { id: packageId }, select: { id: true, clientId: true, status: true, orderId: true } });
+        if (pkg.clientId === target.id) throw new AppError("NOOP", "El paquete ya pertenece a ese cliente.");
+        previous = pkg;
+        await tx.package.update({
+          where: { id: packageId },
+          data: {
+            clientId: target.id,
+            orderId: null, // la orden era del cliente anterior: se desvincula
+            history: { create: { fromStatus: pkg.status, toStatus: pkg.status, changedById: admin.id, note: `Reasignado al cliente ${code}` } },
+          },
+        });
+        await audit(tx, {
+          actorId: admin.id, action: "package.reassigned", entity: "Package", entityId: packageId,
+          before: { clientId: pkg.clientId }, after: { clientId: target.id, clientCode: code },
+        });
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        throw new AppError("DUPLICATE", "Ese cliente ya tiene un paquete con la misma guía.");
+      }
+      throw e;
+    }
+    revalidatePackageViews([previous?.orderId], target.id);
+    if (previous) revalidatePath(`/bodega/clientes/${previous.clientId}`);
+  });
+}
+
+// ───────────── Cambio de estado (individual y masivo) ─────────────
+
+const statusEnum = z.enum(["PRE_ALERT", "RECEIVED_AT_WAREHOUSE", "IN_TRANSIT", "READY_FOR_PICKUP", "DELIVERED"]);
+
+export async function updatePackageStatus(packageId: string, status: PackageStatus) {
+  return bulkUpdatePackageStatus({ ids: [packageId], status });
+}
+
+/** Devuelve cuántos cambió y cuáles omitió (con el motivo). */
+export async function bulkUpdatePackageStatus(input: { ids: string[]; status: PackageStatus }) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const status = statusEnum.parse(input.status);
+    const ids = z.array(z.string().min(1)).min(1, "Selecciona al menos un paquete").max(200, "Máximo 200 paquetes por vez").parse(input.ids);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pkgs = await tx.package.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, trackingCode: true, orderId: true, clientId: true } });
+      const valid: typeof pkgs = [];
+      const skipped: { trackingCode: string; reason: string }[] = [];
+      for (const pkg of pkgs) {
+        try {
+          assertPackageTransition(actor.role, pkg.status, status);
+          valid.push(pkg);
+        } catch (e) {
+          skipped.push({ trackingCode: pkg.trackingCode, reason: e instanceof AppError ? e.message : "No permitido" });
+        }
+      }
+      if (valid.length > 0) {
+        await tx.package.updateMany({ where: { id: { in: valid.map((v) => v.id) } }, data: { status, ...packageTimestamps(status) } });
+        if (status !== "PRE_ALERT") {
+          // Si venían de "Por recibir", ahora ya pasaron por bodega: se fija la fecha de recepción
+          await tx.package.updateMany({ where: { id: { in: valid.map((v) => v.id) }, receivedAt: null }, data: { receivedAt: new Date() } });
+        }
+        await tx.packageStatusHistory.createMany({
+          data: valid.map((v) => ({ packageId: v.id, fromStatus: v.status, toStatus: status, changedById: actor.id })),
+        });
+        await audit(tx, {
+          actorId: actor.id,
+          action: "package.status_changed",
+          entity: "Package",
+          entityId: valid[0].id,
+          after: { status, count: valid.length, ids: valid.map((v) => v.id) },
+        });
+      }
+      return { updated: valid.length, skipped, orderIds: valid.map((v) => v.orderId), clientIds: valid.map((v) => v.clientId) };
+    });
+
+    revalidatePackageViews(result.orderIds);
+    for (const id of new Set(result.clientIds)) revalidatePath(`/bodega/clientes/${id}`);
+    return { updated: result.updated, skipped: result.skipped };
+  });
+}
+
+// ───────────── Edición de un paquete ya registrado ─────────────
+
+/** Edita los datos de un paquete (origen, orden vinculada, peso, medidas, notas…). El estado se cambia con los controles de estado. */
+export async function updatePackage(packageId: string, formData: FormData) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const p = packageEditSchema.parse(formToObject(formData));
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const pkg = await tx.package.findUniqueOrThrow({ where: { id: packageId } });
+        if (pkg.status !== "PRE_ALERT") {
+          for (const [k, label] of [["weightKg", "El peso"], ["lengthCm", "El largo"], ["widthCm", "El ancho"], ["heightCm", "El alto"]] as const) {
+            if (p[k] === undefined) throw new AppError("VALIDATION", `${label} es obligatorio (solo «Por recibir» puede ir sin medidas).`);
+          }
+        }
+        const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, pkg.clientId, pkg.orderId) : null;
+
+        const updated = await tx.package.update({
+          where: { id: packageId },
+          data: {
+            trackingCode: p.trackingCode,
+            carrier: p.carrier ?? null,
+            lotNumber: p.lotNumber ?? null,
+            description: p.description ?? null,
+            store: p.store ?? null,
+            packageCount: p.packageCount,
+            origin: p.origin,
+            orderId,
+            weightKg: p.weightKg ?? null,
+            lengthCm: p.lengthCm ?? null,
+            widthCm: p.widthCm ?? null,
+            heightCm: p.heightCm ?? null,
+            shipmentType: p.shipmentType,
+            estimatedArrivalDate: p.estimatedArrivalDate ?? null,
+            notes: p.notes ?? null,
+          },
+        });
+        await audit(tx, {
+          actorId: actor.id,
+          action: "package.updated",
+          entity: "Package",
+          entityId: packageId,
+          before: { orderId: pkg.orderId, origin: pkg.origin, trackingCode: pkg.trackingCode },
+          after: { orderId, origin: p.origin, trackingCode: p.trackingCode },
+        });
+        return { clientId: updated.clientId, orderIds: [pkg.orderId, updated.orderId] };
+      });
+      revalidatePackageViews(result.orderIds, result.clientId);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        throw new AppError("DUPLICATE", "Ese cliente ya tiene un paquete con esa guía.");
+      }
+      throw e;
+    }
+  });
+}
+
+/** Recepción rápida de una pre-alerta: completa peso/medidas y pasa a RECEIVED_AT_WAREHOUSE en un solo paso. */
+export async function receivePreAlert(packageId: string, formData: FormData) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const p = packageEditSchema.parse(formToObject(formData));
+
+    for (const [k, label] of [["weightKg", "El peso"], ["lengthCm", "El largo"], ["widthCm", "El ancho"], ["heightCm", "El alto"]] as const) {
+      if (p[k] === undefined) throw new AppError("VALIDATION", `${label} es obligatorio para marcar el paquete como recibido.`);
+    }
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const pkg = await tx.package.findUniqueOrThrow({ where: { id: packageId } });
+        if (pkg.status !== "PRE_ALERT") {
+          throw new AppError("GUARD", "Este paquete ya fue recibido en bodega.");
+        }
+        const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, pkg.clientId, pkg.orderId) : null;
+        const now = new Date();
+
+        const updated = await tx.package.update({
+          where: { id: packageId },
+          data: {
+            trackingCode: p.trackingCode,
+            carrier: p.carrier ?? null,
+            lotNumber: p.lotNumber ?? null,
+            description: p.description ?? null,
+            store: p.store ?? null,
+            packageCount: p.packageCount,
+            origin: p.origin,
+            orderId,
+            weightKg: p.weightKg ?? null,
+            lengthCm: p.lengthCm ?? null,
+            widthCm: p.widthCm ?? null,
+            heightCm: p.heightCm ?? null,
+            shipmentType: p.shipmentType,
+            estimatedArrivalDate: p.estimatedArrivalDate ?? null,
+            notes: p.notes ?? null,
+            status: "RECEIVED_AT_WAREHOUSE",
+            receivedAt: now,
+            receivedById: actor.id,
+            history: {
+              create: {
+                fromStatus: "PRE_ALERT",
+                toStatus: "RECEIVED_AT_WAREHOUSE",
+                changedById: actor.id,
+                note: "Pre-alerta recibida en bodega",
+              },
+            },
+          },
+        });
+
+        await audit(tx, {
+          actorId: actor.id,
+          action: "package.arrived",
+          entity: "Package",
+          entityId: packageId,
+          before: { status: pkg.status, trackingCode: pkg.trackingCode },
+          after: { status: "RECEIVED_AT_WAREHOUSE", trackingCode: updated.trackingCode, weightKg: p.weightKg, origin: p.origin },
+        });
+        return { clientId: updated.clientId, orderIds: [pkg.orderId, updated.orderId], trackingCode: updated.trackingCode };
+      });
+      revalidatePackageViews(result.orderIds, result.clientId);
+      return { trackingCode: result.trackingCode };
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        throw new AppError("DUPLICATE", "Ese cliente ya tiene un paquete con esa guía.");
+      }
+      throw e;
+    }
+  });
+}

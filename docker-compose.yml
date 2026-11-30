@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ps-crm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: personal_shopper
+    ports:
+      - "5432:5432"
+    volumes:
+      - ps_crm_pgdata:/var/lib/postgresql/data
+
+volumes:
+  ps_crm_pgdata:

@@ -1,0 +1,54 @@
+{
+  "name": "personal-shopper-crm",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "prisma generate",
+    "db:up": "docker compose up -d",
+    "db:push": "prisma db push",
+    "db:seed": "prisma db seed",
+    "db:seed:prod": "tsx prisma/seed.prod.ts",
+    "db:setup": "prisma db push && prisma db seed",
+    "db:studio": "prisma studio",
+    "db:upgrade8": "prisma db execute --file prisma/upgrade-v7-to-v8.sql --schema prisma/schema.prisma",
+    "db:upgrade9": "prisma db execute --file prisma/upgrade-v8-to-v9.sql --schema prisma/schema.prisma",
+    "db:upgrade10": "prisma db execute --file prisma/upgrade-v9-to-v10.sql --schema prisma/schema.prisma",
+    "db:upgrade11": "prisma db execute --file prisma/upgrade-v10-to-v11.sql --schema prisma/schema.prisma"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.2.1",
+    "bcryptjs": "^2.4.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "decimal.js": "^10.4.3",
+    "jose": "^5.9.6",
+    "lucide-react": "^0.469.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "prisma": "^6.2.1",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

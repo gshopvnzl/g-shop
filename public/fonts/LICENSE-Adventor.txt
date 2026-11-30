@@ -1,0 +1,8 @@
+TeX Gyre Adventor
+Copyright 2007-2012 for the TeX Gyre extensions by B. Jackowski, J.M. Nowacki (GUST e-foundation),
+based on URW Gothic L by URW++ Design & Development.
+Licensed under the GUST Font License (GFL), a free license (LPPL-based) that permits use,
+embedding and redistribution: https://www.gust.org.pl/projects/e-foundation/tex-gyre/whole/mathlatex/gfl-1.0
+
+Se usa SOLO como tipografía de respaldo visualmente cercana a Century Gothic
+(ambas derivan del estilo Avant Garde Gothic). Ver LEEME-FUENTES.txt.

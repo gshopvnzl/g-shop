@@ -1,0 +1,13 @@
+TIPOGRAFÍAS DE LA MARCA
+=======================
+Boston .............. títulos
+Century Gothic ...... texto
+
+Son fuentes con licencia: este proyecto NO incluye sus archivos. Mientras tanto, la web usa
+primero las que tenga instaladas el dispositivo del visitante y, si no existen, "Adventor"
+(TeX Gyre Adventor, licencia libre GUST), muy parecida a Century Gothic.
+
+Para mostrar SIEMPRE las originales:
+1. Compra/obtén la licencia web de Boston y Century Gothic y conviértelas a .woff2.
+2. Cópialas aquí: Boston-Regular.woff2, Boston-Bold.woff2, CenturyGothic-Regular.woff2, CenturyGothic-Bold.woff2
+3. En src/app/globals.css descomenta el bloque de @font-face (ya está escrito con esos nombres).

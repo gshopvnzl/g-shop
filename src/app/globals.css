@@ -1,0 +1,371 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Tipografías de la marca ─────────────────────────────────────────────────────────────
+   Marca: «Boston» (títulos) y «Century Gothic» (texto). Son fuentes con licencia que no se pueden
+   incluir sin los archivos, así que la pila usa primero las instaladas en el dispositivo y, si no
+   existen, «Adventor» (TeX Gyre Adventor, licencia libre GUST), muy cercana a Century Gothic.
+   Para usar las originales en toda la web: copia tus .woff2 en /public/fonts y descomenta abajo. */
+@font-face {
+  font-family: "Adventor";
+  src: url("/fonts/Adventor-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  /* La fuente trae métricas verticales muy ajustadas (y distintas en Windows/Mac), lo que cortaba o pegaba el texto
+     en inputs y botones. Se normalizan a las de Century Gothic para que la caja de texto sea igual en todos los sistemas. */
+  ascent-override: 98%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Adventor";
+  src: url("/fonts/Adventor-Bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 98%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+/*
+@font-face { font-family: "Century Gothic"; src: url("/fonts/CenturyGothic-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Century Gothic"; src: url("/fonts/CenturyGothic-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Boston"; src: url("/fonts/Boston-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Boston"; src: url("/fonts/Boston-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+*/
+
+@layer base {
+  /* Paleta de la marca: naranja E17602 · durazno FFC388 · negro 000000 · blanco FFFFFF */
+  :root {
+    --background: 30 33% 98%;
+    --foreground: 0 0% 7%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 7%;
+    --muted: 30 20% 94%;
+    --muted-foreground: 0 0% 37%;
+    --border: 30 12% 87%;
+    --input: 30 10% 78%;
+    --primary: 0 0% 0%;               /* negro: botones principales, menú, paneles */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 25% 93%;
+    --secondary-foreground: 0 0% 7%;
+    --accent: 30 100% 77%;            /* FFC388: insignias y resaltes suaves */
+    --accent-foreground: 0 0% 8%;
+    --brand: 31 98% 44%;              /* E17602: acciones destacadas, acentos, foco */
+    --brand-foreground: 0 0% 0%;      /* texto negro sobre naranja (cumple contraste) */
+    --brand-strong: 29 100% 32%;      /* naranja oscuro para texto/enlaces sobre fondo claro */
+    --destructive: 0 65% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --ring: 31 98% 44%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Century Gothic", CenturyGothic, "Adventor", "URW Gothic", "Avant Garde", Futura, "Trebuchet MS", system-ui, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Boston", "Century Gothic", CenturyGothic, "Adventor", "URW Gothic", "Avant Garde", Futura, "Trebuchet MS", system-ui, sans-serif;
+  }
+
+  /* Controles de formulario: mismo tamaño y alto de línea en todos los navegadores; 16px en móvil evita el zoom de iOS */
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
+    line-height: 1.5;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  @media (min-width: 640px) {
+    input,
+    select,
+    textarea {
+      font-size: 15px;
+    }
+  }
+  select {
+    text-overflow: ellipsis;
+  }
+
+  /* Enlaces dentro de texto: naranja oscuro legible */
+  a.link,
+  .link {
+    color: hsl(var(--brand-strong));
+    text-decoration: underline;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    * {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Flecha propia para los <select> (se quita la nativa para controlar el espacio del texto) */
+  .select-chevron {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.8rem center;
+    background-size: 1rem;
+  }
+
+  /* ── Animaciones sutiles para la ilustración logística (avión, barco, grúa, red global) ── */
+  .logistics-plane {
+    animation: logistics-plane-float 7s ease-in-out infinite;
+    will-change: transform;
+  }
+  .logistics-wind {
+    animation: logistics-wind-pulse 2.2s ease-in-out infinite;
+  }
+  .logistics-ship {
+    animation: logistics-ship-bob 6.5s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    will-change: transform;
+  }
+  .logistics-wave {
+    animation: logistics-wave-drift 5.5s ease-in-out infinite;
+  }
+  .logistics-crane-load {
+    animation: logistics-crane-hoist 4.5s ease-in-out infinite;
+  }
+  .logistics-route {
+    stroke-dasharray: 10 8;
+    animation: logistics-route-flow 4.5s linear infinite;
+  }
+  .logistics-node {
+    animation: logistics-node-pulse 2.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* ── Micro-interacciones de modales, toasts y progreso activo ── */
+  .animate-modal-in[open] {
+    animation: ui-modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .animate-modal-in[open]::backdrop {
+    animation: ui-fade-in 180ms ease-out;
+  }
+  .animate-toast-in {
+    animation: ui-toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .animate-step-pulse {
+    animation: ui-step-pulse 2.2s ease-in-out infinite;
+  }
+
+  /* ── Fondo ambiental del portal (aviones + aves + mar y barco) ── */
+  .ambient-plane-track {
+    animation: ambient-plane-fly 26s linear infinite;
+    will-change: transform;
+  }
+  .ambient-plane-reverse {
+    animation: ambient-plane-fly-reverse 32s linear -10s infinite;
+    will-change: transform;
+  }
+  .ambient-birds-track {
+    animation: ambient-birds-glide 30s linear -6s infinite;
+    will-change: transform;
+  }
+  .ambient-birds-forward {
+    animation: ambient-birds-glide-forward 34s linear -12s infinite;
+    will-change: transform;
+  }
+  .ambient-bird-flap {
+    animation: ambient-bird-bob 1.9s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .ambient-ship-track {
+    animation: ambient-ship-sail 38s linear infinite;
+    will-change: transform;
+  }
+  .ambient-ship-bob {
+    animation: ambient-ship-wave-bob 4.2s ease-in-out infinite;
+    transform-origin: center bottom;
+  }
+  .ambient-wave-slow {
+    animation: ambient-wave-scroll 22s linear infinite;
+    will-change: transform;
+  }
+  .ambient-wave-fast {
+    animation: ambient-wave-scroll 15s linear infinite reverse;
+    will-change: transform;
+  }
+
+  /* ── Aviones con pancarta «G-Shop» en Login / Registro ── */
+  .auth-banner-fly {
+    animation: auth-banner-ltr 20s linear infinite;
+    will-change: transform;
+  }
+  .auth-banner-fly-reverse {
+    animation: auth-banner-rtl 22s linear infinite;
+    will-change: transform;
+  }
+  .auth-banner-flutter {
+    animation: auth-banner-wave 2.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: right center;
+  }
+  .auth-banner-flutter-reverse {
+    animation: auth-banner-wave 2.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: left center;
+  }
+}
+
+@keyframes logistics-plane-float {
+  0%, 100% { transform: translate(-38px, 14px); }
+  50% { transform: translate(48px, -18px); }
+}
+
+@keyframes logistics-wind-pulse {
+  0%, 100% { opacity: 0.25; transform: translateX(6px); }
+  50% { opacity: 1; transform: translateX(-18px); }
+}
+
+@keyframes logistics-ship-bob {
+  0%, 100% { transform: translate(-22px, 2px) rotate(-0.9deg); }
+  50% { transform: translate(22px, -7px) rotate(1.1deg); }
+}
+
+@keyframes logistics-wave-drift {
+  0%, 100% { transform: translateX(-26px); }
+  50% { transform: translateX(26px); }
+}
+
+@keyframes logistics-crane-hoist {
+  0%, 100% { transform: translateY(4px); }
+  50% { transform: translateY(-22px); }
+}
+
+@keyframes logistics-route-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -144; }
+}
+
+@keyframes logistics-node-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.55); opacity: 1; }
+}
+
+@keyframes ui-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ui-toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ui-step-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px hsl(var(--brand) / 0.22); }
+  50% { box-shadow: 0 0 0 8px hsl(var(--brand) / 0.08); }
+}
+
+@keyframes ambient-plane-fly {
+  0% { transform: translate3d(-180px, 14px, 0); opacity: 0; }
+  6% { opacity: 1; }
+  50% { transform: translate3d(50vw, -10px, 0); opacity: 1; }
+  94% { opacity: 1; }
+  100% { transform: translate3d(calc(100vw + 180px), -22px, 0); opacity: 0; }
+}
+
+@keyframes ambient-plane-fly-reverse {
+  0% { transform: translate3d(calc(100vw + 180px), -14px, 0); opacity: 0; }
+  6% { opacity: 1; }
+  50% { transform: translate3d(48vw, 6px, 0); opacity: 1; }
+  94% { opacity: 1; }
+  100% { transform: translate3d(-180px, 18px, 0); opacity: 0; }
+}
+
+@keyframes ambient-birds-glide {
+  0% { transform: translate3d(calc(100vw + 140px), 8px, 0); opacity: 0; }
+  7% { opacity: 1; }
+  50% { transform: translate3d(50vw, -12px, 0); opacity: 1; }
+  93% { opacity: 1; }
+  100% { transform: translate3d(-160px, 4px, 0); opacity: 0; }
+}
+
+@keyframes ambient-birds-glide-forward {
+  0% { transform: translate3d(-160px, 6px, 0); opacity: 0; }
+  7% { opacity: 1; }
+  50% { transform: translate3d(50vw, -10px, 0); opacity: 1; }
+  93% { opacity: 1; }
+  100% { transform: translate3d(calc(100vw + 160px), 4px, 0); opacity: 0; }
+}
+
+@keyframes ambient-bird-bob {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-5px) scaleY(0.65); }
+}
+
+@keyframes ambient-ship-sail {
+  0% { transform: translate3d(-220px, 0, 0); opacity: 0; }
+  5% { opacity: 1; }
+  95% { opacity: 1; }
+  100% { transform: translate3d(calc(100vw + 220px), 0, 0); opacity: 0; }
+}
+
+@keyframes ambient-ship-wave-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(-6px) rotate(1.4deg); }
+}
+
+@keyframes ambient-wave-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes auth-banner-ltr {
+  0% { transform: translate3d(-320px, 8px, 0); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate3d(34vw, -8px, 0); opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translate3d(calc(68vw + 320px), -14px, 0); opacity: 0; }
+}
+
+@keyframes auth-banner-rtl {
+  0% { transform: translate3d(calc(68vw + 320px), -8px, 0); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate3d(32vw, 6px, 0); opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translate3d(-320px, 12px, 0); opacity: 0; }
+}
+
+@keyframes auth-banner-wave {
+  0%, 100% { transform: skewY(0deg) translateY(0); }
+  50% { transform: skewY(-2deg) translateY(-1.5px); }
+}

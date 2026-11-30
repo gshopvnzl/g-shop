@@ -1,0 +1,31 @@
+import type { PackageStatus, ShipmentType } from "@prisma/client";
+import type { PackageOrigin } from "@/lib/constants";
+
+/** Fila serializable (solo strings) que viaja del servidor a la tabla/edición de paquetes. */
+export type PackageRow = {
+  id: string;
+  clientId: string;
+  trackingCode: string;
+  lotNumber: string | null;
+  description: string | null;
+  store: string | null;
+  packageCount: number;
+  carrier: string | null;
+  clientCode: string;
+  clientName: string;
+  status: PackageStatus;
+  origin: PackageOrigin;
+  shipmentType: ShipmentType;
+  weightKg: string | null;
+  lengthCm: string | null;
+  widthCm: string | null;
+  heightCm: string | null;
+  dims: string | null;
+  estimatedArrival: string | null; // para mostrar
+  estimatedArrivalISO: string; // yyyy-mm-dd para el formulario
+  receivedAt: string | null;
+  notes: string | null;
+  orderId: string | null;
+  orderNumber: number | null;
+  notifyUrl: string | null; // enlace wa.me para avisar «ya puede retirar»
+};

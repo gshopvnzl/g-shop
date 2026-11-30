@@ -1,0 +1,506 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ───────────── ENUMS ─────────────
+
+enum Role {
+  ADMIN
+  WAREHOUSE // empleado de bodega: solo recepción/actualización de paquetes
+  CLIENT
+}
+
+enum PackageStatus {
+  PRE_ALERT             // "Por recibir": el cliente avisó su compra, aún no llega
+  RECEIVED_AT_WAREHOUSE // "En aduana / China": recibido en bodega de origen
+  IN_TRANSIT            // "En tránsito"
+  READY_FOR_PICKUP      // "En Venezuela / Destino": listo para retirar
+  DELIVERED             // "Entregado"
+}
+
+enum ShipmentType {
+  AIR     // Aéreo
+  SEA     // Marítimo
+  EXPRESS // Expreso
+}
+
+model ShippingOrigin {
+  id           String   @id @default(cuid())
+  code         String   @unique // ej. "USA", "CHINA", "COLOMBIA", "PANAMA", "OTHER"
+  label        String            // ej. "Estados Unidos", "Colombia", "Panamá"
+  shortLabel   String            // ej. "USA", "Colombia", "Panamá"
+  receivedText String            // ej. "En bodega / Colombia"
+  color        String   @default("slate") // sky | rose | amber | emerald | violet | indigo | slate
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([isActive, sortOrder])
+}
+
+enum OrderStatus {
+  DRAFT
+  QUOTED
+  APPROVED
+  PURCHASED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum ItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PURCHASED
+  UNAVAILABLE
+}
+
+enum Currency {
+  USD
+  EUR
+  VES
+  COP
+  MXN
+  ARS
+  PEN
+  CLP
+  BRL
+}
+
+enum FeeType {
+  PERCENT
+  FIXED
+}
+
+enum PaymentMethod {
+  ZELLE
+  BINANCE_PAY
+  PAYPAL
+  BANK_TRANSFER
+  MOBILE_PAYMENT
+  CASH
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum DocumentType {
+  INVOICE
+  RECEIPT
+  SHIPPING_LABEL
+  OTHER
+}
+
+enum TokenPurpose {
+  ORDER_ACCESS
+  LOGIN
+}
+
+// ───────────── USUARIOS ─────────────
+
+model User {
+  id           String    @id @default(cuid())
+  firstName    String?   // nullable solo por clientes antiguos; el registro lo exige
+  lastName     String?
+  name         String    // nombre completo denormalizado ("Nombre Apellido"); lo mantiene la app
+  email        String?   @unique
+  phone        String?
+  passwordHash String?
+  role         Role      @default(CLIENT)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  toursSeen    String[]  @default([]) // tutoriales guiados ya vistos (ids de lib/tours.ts)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  profile          ClientProfile?
+  clientOrders     Order[]         @relation("OrderClient")
+  createdOrders    Order[]         @relation("OrderCreatedBy")
+  recordedPayments Payment[]       @relation("PaymentRecordedBy")
+  statusChanges    StatusHistory[]
+  auditLogs        AuditLog[]
+  accessTokens     AccessToken[]
+
+  // Bodega
+  packages         Package[]              @relation("PackageClient")
+  receivedPackages Package[]              @relation("PackageReceivedBy")
+  packageChanges   PackageStatusHistory[]
+
+  @@index([role, isActive])
+  @@index([name])
+  @@index([phone])
+  @@index([deletedAt])
+}
+
+model ClientProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Identificación del cliente
+  clientNumber Int     @unique @default(autoincrement()) // secuencia de Postgres
+  clientCode   String  @unique                           // "GS-1042" = prefijo + clientNumber
+  nationalId   String? @unique                           // cédula normalizada "V12345678" (obligatoria en la app)
+
+  whatsapp         String?
+  instagram        String?
+  addressLine1     String?
+  addressLine2     String?
+  city             String?
+  state            String?
+  country          String?
+  postalCode       String?
+  deliveryNotes    String?  @db.Text
+  stylePreferences String?  @db.Text
+  sizes            Json?
+  internalNotes    String?  @db.Text
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([state, city])
+}
+
+// ───────────── ÓRDENES ─────────────
+
+model Order {
+  id          String      @id @default(cuid())
+  number      Int         @unique @default(autoincrement())
+  clientId    String
+  client      User        @relation("OrderClient", fields: [clientId], references: [id], onDelete: Restrict)
+  createdById String
+  createdBy   User        @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  status      OrderStatus @default(DRAFT)
+
+  currency          Currency @default(USD)
+  feeType           FeeType  @default(PERCENT)
+  feeValue          Decimal  @default(0) @db.Decimal(12, 2)
+  shippingCost      Decimal  @default(0) @db.Decimal(12, 2)
+  taxesAmount       Decimal  @default(0) @db.Decimal(12, 2)
+  commissionsAmount Decimal  @default(0) @db.Decimal(12, 2)
+  discountAmount    Decimal  @default(0) @db.Decimal(12, 2)
+
+  subtotal   Decimal @default(0) @db.Decimal(12, 2)
+  feeAmount  Decimal @default(0) @db.Decimal(12, 2)
+  total      Decimal @default(0) @db.Decimal(12, 2)
+  paidAmount Decimal @default(0) @db.Decimal(12, 2)
+  balanceDue Decimal @default(0) @db.Decimal(12, 2)
+
+  localCurrency Currency?
+  exchangeRate  Decimal?  @db.Decimal(18, 6)
+
+  shippingAddress   Json?
+  carrier           String?
+  trackingNumber    String?
+  trackingUrl       String?
+  estimatedDelivery DateTime?
+
+  clientNotes   String? @db.Text
+  internalNotes String? @db.Text
+  cancelReason  String?
+
+  quoteSentAt      DateTime?
+  quoteExpiresAt   DateTime?
+  quoteRespondedAt DateTime?
+  approvedAt       DateTime?
+  purchasedAt      DateTime?
+  shippedAt        DateTime?
+  deliveredAt      DateTime?
+  cancelledAt      DateTime?
+
+  version   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items     OrderItem[]
+  payments  Payment[]
+  documents Document[]
+  history   StatusHistory[]
+  tokens    AccessToken[]
+  packages  Package[]
+
+  @@index([clientId])
+  @@index([status, createdAt])
+  @@index([approvedAt])
+  @@index([createdAt])
+  @@index([trackingNumber])
+}
+
+model OrderItem {
+  id       String     @id @default(cuid())
+  orderId  String
+  order    Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position Int        @default(0)
+
+  title      String
+  productUrl String?
+  store      String?
+  size       String?
+  color      String?
+  variant    String?
+  quantity   Int      @default(1)
+  unitPrice  Decimal  @db.Decimal(12, 2)
+
+  status          ItemStatus @default(PENDING)
+  rejectionReason String?
+  notes           String?    @db.Text
+  purchasedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images ItemImage[]
+
+  @@index([orderId, position])
+  @@index([orderId, status])
+}
+
+model ItemImage {
+  id        String    @id @default(cuid())
+  itemId    String
+  item      OrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  position  Int
+  url       String
+  fileKey   String
+  caption   String?
+  createdAt DateTime  @default(now())
+
+  @@unique([itemId, position])
+}
+
+// ───────────── PAGOS Y DOCUMENTOS ─────────────
+
+model Payment {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  amount                Decimal  @db.Decimal(12, 2)
+  currency              Currency
+  exchangeRate          Decimal  @default(1) @db.Decimal(18, 6)
+  amountInOrderCurrency Decimal  @db.Decimal(12, 2)
+
+  method    PaymentMethod
+  status    PaymentStatus @default(CONFIRMED)
+  reference String?
+  paidAt    DateTime
+  notes     String?       @db.Text
+
+  receiptUrl String?
+  receiptKey String?
+
+  recordedById String
+  recordedBy   User      @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([orderId, status])
+  @@index([paidAt])
+  @@index([method])
+}
+
+model Document {
+  id              String       @id @default(cuid())
+  orderId         String
+  order           Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type            DocumentType
+  name            String
+  url             String
+  fileKey         String
+  mimeType        String?
+  sizeBytes       Int?
+  visibleToClient Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+
+  @@index([orderId, type])
+}
+
+// ───────────── TRAZABILIDAD ─────────────
+
+model StatusHistory {
+  id          String       @id @default(cuid())
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus
+  changedById String?
+  changedBy   User?        @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  note        String?
+  createdAt   DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorType String   @default("ADMIN")
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
+// ───────────── ACCESO POR ENLACE ─────────────
+
+model AccessToken {
+  id         String       @id @default(cuid())
+  tokenHash  String       @unique
+  purpose    TokenPurpose
+  orderId    String?
+  order      Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  usedAt     DateTime?
+  lastUsedAt DateTime?
+  useCount   Int          @default(0)
+  createdAt  DateTime     @default(now())
+
+  @@index([orderId])
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+// ───────────── CONFIGURACIÓN ─────────────
+
+model ShopSettings {
+  id              Int      @id @default(1)
+  businessName    String
+  whatsappNumber  String?
+  clientCodePrefix String  @default("GS")
+  defaultPackageOrigin String @default("CHINA") // código del origen preseleccionado al registrar paquetes
+  tagline         String?  // lema que se muestra en la barra superior del portal
+  supportPhone    String?  // teléfono de soporte visible (si falta, se usa el WhatsApp)
+  logoUrl         String?  // logo personalizado para fondos claros (/api/files/...)
+  logoDarkUrl     String?  // logo personalizado para fondos oscuros (login/registro)
+  defaultCurrency Currency @default(USD)
+  defaultFeeType  FeeType  @default(PERCENT)
+  defaultFeeValue Decimal  @default(10) @db.Decimal(12, 2)
+  depositPercent  Decimal  @default(100) @db.Decimal(5, 2)
+  quoteValidDays  Int      @default(7)
+  updatedAt       DateTime @updatedAt
+}
+
+model PaymentAccount {
+  id           String        @id @default(cuid())
+  method       PaymentMethod
+  currency     Currency
+  label        String
+  details      Json
+  instructions String?       @db.Text
+  isActive     Boolean       @default(true)
+  sortOrder    Int           @default(0)
+
+  @@index([isActive, sortOrder])
+}
+
+model MessageTemplate {
+  id        String      @id @default(cuid())
+  status    OrderStatus @unique
+  body      String      @db.Text
+  isActive  Boolean     @default(true)
+  updatedAt DateTime    @updatedAt
+}
+
+// ───────────── PAQUETES EN BODEGA ─────────────
+
+model Package {
+  id       String  @id @default(cuid())
+  clientId String
+  client   User    @relation("PackageClient", fields: [clientId], references: [id], onDelete: Restrict)
+  orderId  String? // vínculo opcional con una orden del Personal Shopper
+  order    Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  origin        String   @default("CHINA") // código del almacén/país de origen (ShippingOrigin.code)
+  trackingCode  String   // guía de la tienda/courier (siempre en MAYÚSCULAS)
+  carrier       String?
+  lotNumber     String?  // Nº de lote / consolidado
+  description   String?  // nombre o contenido del paquete
+  store         String?  // tienda donde se compró (Amazon, Shein…)
+  packageCount  Int      @default(1) // cantidad de paquetes/bultos bajo este tracking
+  declaredValue Decimal? @db.Decimal(12, 2) // valor declarado en USD (pre-alerta)
+
+  // Null mientras es una pre-alerta: bodega los completa al pesar y medir
+  weightKg Decimal? @db.Decimal(8, 3)
+  lengthCm Decimal? @db.Decimal(7, 2)
+  widthCm  Decimal? @db.Decimal(7, 2)
+  heightCm Decimal? @db.Decimal(7, 2)
+
+  shipmentType ShipmentType
+  status       PackageStatus @default(RECEIVED_AT_WAREHOUSE)
+
+  receivedAt           DateTime? // null hasta que bodega lo recibe
+  estimatedArrivalDate DateTime?
+  readyForPickupAt     DateTime?
+  deliveredDate        DateTime?
+
+  notes String? @db.Text // observaciones de bodega: internas, NO se muestran en el portal
+
+  receivedById String? // null si es una pre-alerta creada por el cliente
+  receivedBy   User?   @relation("PackageReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+
+  history   PackageStatusHistory[]
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  @@unique([clientId, trackingCode])
+  @@index([orderId])
+  @@index([trackingCode])
+  @@index([lotNumber])
+  @@index([clientId, status])
+  @@index([status, receivedAt])
+}
+
+model PackageStatusHistory {
+  id          String         @id @default(cuid())
+  packageId   String
+  package     Package        @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  fromStatus  PackageStatus?
+  toStatus    PackageStatus
+  changedById String
+  changedBy   User           @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  note        String?
+  createdAt   DateTime       @default(now())
+
+  @@index([packageId, createdAt])
+}
+
+// ───────────── ALMACENES: DIRECCIONES ─────────────
+
+model WarehouseAddress {
+  id              String   @id @default(cuid())
+  label           String   // "China (Guangzhou)", "EE.UU. (Miami)"
+  country         String?  // "China", "Estados Unidos"
+  // Plantilla con variables: {code} {name} {phone} {city} {state} {address} {date}
+  addressTemplate String   @db.Text // dirección del almacén tal como se la copia el cliente
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}

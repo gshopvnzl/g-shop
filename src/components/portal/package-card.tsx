@@ -1,0 +1,100 @@
+import Link from "next/link";
+import type { PackageStatus, ShipmentType } from "@prisma/client";
+import type { PackageOrigin } from "@/lib/constants";
+import { Check } from "lucide-react";
+import { OriginBadge } from "@/components/bodega/origin-badge";
+import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
+import { SHIPMENT_LABEL } from "@/lib/constants";
+import { PACKAGE_STATUSES } from "@/lib/package-flow";
+import { getPackageStatusLabel } from "@/lib/package-labels";
+import { cn, formatDate } from "@/lib/utils";
+
+export type ClientPackage = {
+  id: string;
+  trackingCode: string;
+  description: string | null;
+  store: string | null;
+  packageCount: number;
+  lotNumber: string | null;
+  origin: PackageOrigin;
+  status: PackageStatus;
+  shipmentType: ShipmentType;
+  weightKg: string | null;
+  dims: string | null;
+  estimatedArrivalDate: Date | null;
+  deliveredDate: Date | null;
+  receivedAt: Date | null;
+  /** Orden a la que está vinculado el paquete (si viene de una orden). */
+  order: { id: string; number: number } | null;
+};
+
+/** Línea de 5 pasos: el texto del paso 2 depende del origen del paquete. */
+export function PackageProgress({ status, origin = "CHINA" }: { status: PackageStatus; origin?: PackageOrigin }) {
+  const current = PACKAGE_STATUSES.indexOf(status);
+  return (
+    <ol className="flex w-full items-start" aria-label="Progreso del paquete">
+      {PACKAGE_STATUSES.map((s, i) => {
+        const done = i < current || status === "DELIVERED";
+        const active = i === current && status !== "DELIVERED";
+        return (
+          <li key={s} className="relative flex flex-1 flex-col items-center text-center" aria-current={active ? "step" : undefined}>
+            {i > 0 ? <span className={cn("absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", i <= current ? "bg-primary" : "bg-border")} aria-hidden /> : null}
+            <span className={cn("relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors",
+              done ? "border-primary bg-primary text-primary-foreground" : active ? "animate-step-pulse border-brand bg-card text-primary" : "border-border bg-card text-muted-foreground")}>
+              {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </span>
+            <span className={cn("mt-1.5 text-[10px] leading-tight sm:text-xs", active ? "font-semibold" : "text-muted-foreground")}>{getPackageStatusLabel(s, origin)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function OrderBadge({ order }: { order: { id: string; number: number } }) {
+  // prefetch desactivado: abrir la orden genera un enlace de seguimiento seguro, solo al hacer clic
+  return (
+    <Link href={`/portal/ordenes/${order.id}`} prefetch={false} title="Ver el detalle de esta orden y su cotización" className="inline-flex items-center rounded-full border border-brand/40 bg-accent/60 px-2.5 py-0.5 text-xs font-medium hover:bg-accent">
+      Orden #{order.number}
+    </Link>
+  );
+}
+
+export function PackageCard({ pkg }: { pkg: ClientPackage }) {
+  return (
+    <li className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1.5">
+          <Link href={`/portal/paquetes/${pkg.id}`} className="font-medium hover:text-primary hover:underline">{pkg.description ?? pkg.trackingCode}</Link>
+          <p className="font-mono text-xs text-muted-foreground">
+            {pkg.trackingCode}{pkg.store ? ` · ${pkg.store}` : ""}{pkg.lotNumber ? ` · Lote ${pkg.lotNumber}` : ""}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <OriginBadge origin={pkg.origin} />
+            {pkg.order ? <OrderBadge order={pkg.order} /> : null}
+          </div>
+        </div>
+        <PackageStatusBadge status={pkg.status} origin={pkg.origin} />
+      </div>
+      <PackageProgress status={pkg.status} origin={pkg.origin} />
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+        <Item label="Cantidad" value={`${pkg.packageCount} ${pkg.packageCount === 1 ? "paquete" : "paquetes"}`} />
+        <Item label="Peso" value={pkg.weightKg ? `${pkg.weightKg} kg` : "Por pesar"} />
+        <Item label="Dimensiones" value={pkg.dims ? `${pkg.dims} cm` : "Por medir"} />
+        <Item label="Tipo de envío" value={SHIPMENT_LABEL[pkg.shipmentType]} />
+        <Item label="Recibido en bodega" value={pkg.receivedAt ? formatDate(pkg.receivedAt) : "Aún no llega"} />
+        <Item label="Llegada estimada" value={formatDate(pkg.estimatedArrivalDate)} />
+        {pkg.status === "DELIVERED" ? <Item label="Entregado el" value={formatDate(pkg.deliveredDate)} /> : null}
+      </dl>
+    </li>
+  );
+}
+
+function Item({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
