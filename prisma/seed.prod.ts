@@ -38,15 +38,15 @@ const CONSTRAINTS: [string, string, string][] = [
 ];
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD?.trim();
-  const name = (process.env.ADMIN_NAME ?? "Administrador").trim();
+  const email = (process.env.ADMIN_EMAIL ?? process.env.SEED_ADMIN_EMAIL)?.trim().toLowerCase();
+  const password = (process.env.ADMIN_PASSWORD ?? process.env.SEED_ADMIN_PASSWORD)?.trim();
+  const name = (process.env.ADMIN_NAME ?? process.env.SEED_ADMIN_NAME ?? "Administrador").trim();
 
   if (!email || !email.includes("@")) {
-    throw new Error("Define ADMIN_EMAIL con el correo real del administrador antes de ejecutar db:seed:prod.");
+    throw new Error("Define ADMIN_EMAIL (o SEED_ADMIN_EMAIL) con el correo real del administrador en .env.");
   }
   if (!password || password.length < 10) {
-    throw new Error("Define ADMIN_PASSWORD con una contraseña segura de al menos 10 caracteres.");
+    throw new Error("Define ADMIN_PASSWORD (o SEED_ADMIN_PASSWORD) con una contraseña segura de al menos 10 caracteres.");
   }
 
   for (const [table, cname, check] of CONSTRAINTS) {
