@@ -12,6 +12,8 @@ export const CLIENT_FAQ: Faq[] = [
   { q: "¿Cómo consigo mi etiqueta de envío?", a: "Las etiquetas no se generan en la app: solicítalas por WhatsApp con el botón «Solicitar etiqueta por WhatsApp» que está junto a la dirección del almacén. Se abre un mensaje ya escrito con tu código y el almacén; solo tienes que enviarlo." },
   { q: "¿Cómo cambio mi dirección, teléfono o correo?", a: "Pulsa «Perfil y datos». Si cambias el correo te pediremos tu contraseña actual. La cédula y el código no se pueden editar desde ahí: escríbenos si hay un error." },
   { q: "¿Cómo cambio mi contraseña?", a: "En «Perfil y datos» abre la pestaña «Contraseña» (o pulsa el engranaje) y escribe la actual y la nueva." },
+  { q: "¿Cómo veo los métodos de pago y subo mi comprobante?", a: "Cuando tus paquetes ya están en bodega verás el bloque verde con el monto total en su moneda (€ para Colombia, $ para el resto). Pulsa «Ver métodos y subir comprobante», revisa las cuentas disponibles, adjunta la imagen del pago y tu referencia. Cuando administración lo confirme verás «Pagado ✓» y recibirás un correo." },
+  { q: "¿Puedo mover el botón flotante de Ayuda?", a: "Sí. Mantén presionado el botón «Ayuda» y arrástralo hacia cualquiera de los bordes de la pantalla; se fijará automáticamente donde menos te estorbe." },
   { q: "¿Cómo busco un paquete concreto?", a: "En «Consulta tu paquete aquí» filtra por estado, tipo de envío, medidas o peso, o busca por tracking, lote o nombre. También puedes pulsar un contador del resumen para ver solo ese estado." },
 ];
 
@@ -37,7 +39,11 @@ export const ADMIN_FAQ: Faq[] = [
   { q: "¿Qué puede ver el personal de bodega?", a: "Solo /bodega: buscar clientes por código o cédula y registrar o actualizar paquetes. No ven órdenes, pagos ni notas internas. Los creas en Admin → Equipo." },
   { q: "¿Cómo configuro las direcciones de los almacenes?", a: "En Ajustes → «Direcciones de los almacenes». Escribe la dirección con {code} (y, si quieres, {name} o {phone}); el cliente la ve con sus datos ya sustituidos y un botón para copiarla." },
   { q: "¿Y las etiquetas de envío?", a: "No se generan en la app. El cliente las solicita por WhatsApp con un botón junto a la dirección (el mensaje ya incluye su código y el almacén) y tú se las envías por el chat." },
-  { q: "¿Dónde cambio el prefijo del Código de Cliente?", a: "En Ajustes → Negocio y tarifas. Solo afecta a clientes nuevos; los códigos ya asignados no cambian." },
+  { q: "¿Dónde veo los comprobantes de pago que suben los clientes desde el portal?", a: "Aparecen automáticamente en el Resumen («Requiere tu atención» y la tarjeta «Pagos del portal pendientes por confirmar»), en Admin → Pagos (sección «Pagos de paquetes / envíos») y en cada fila de Paquetes. Al confirmar un pago se marca Pagado y se envía correo automático al cliente." },
+  { q: "¿Cómo cambio la contraseña de un cliente que la olvidó?", a: "Entra a Admin → Clientes, abre la ficha del cliente y usa la tarjeta «Acceso al portal · Cambiar clave» para asignarle una nueva contraseña segura." },
+  { q: "¿Cómo imprimo la etiqueta de un paquete o exporto a Excel?", a: "En Admin → Paquetes (o Bodega → Paquetes) pulsa el ícono de impresora en cualquier fila para abrir la etiqueta lista para impresora térmica 4×6\" u hoja carta. Arriba a la derecha tienes «Exportar Excel (CSV)» para bajar el manifiesto con los filtros activos." },
+  { q: "¿Cómo muevo todo un lote de paquetes a la vez?", a: "Cuando varios paquetes tienen el mismo número de lote, aparece la barra «Mover lote completo» en Paquetes: elige el lote, selecciona el nuevo estado y pulsa aplicar para moverlos todos en un clic." },
+  { q: "¿Dónde cambio el prefijo del Código de Cliente?", a: "En Ajustes → Negocio y tarifas (para el prefijo base) o en Ajustes → Bodegas / Países (para prefijos específicos por país, como GS-CO-). Solo afecta a clientes nuevos; los códigos ya asignados no cambian." },
 ];
 
 export const ORDER_FLOW_HELP = [

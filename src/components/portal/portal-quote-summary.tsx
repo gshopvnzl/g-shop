@@ -69,6 +69,7 @@ export function PortalQuoteSummary({
 
   return (
     <section
+      data-tour="c-payment-summary"
       role="region"
       aria-label="Aviso de paquete y total a pagar"
       className="relative overflow-hidden rounded-2xl border-2 border-emerald-400/90 bg-gradient-to-br from-emerald-50 via-card to-amber-50/40 p-5 shadow-md sm:p-6"

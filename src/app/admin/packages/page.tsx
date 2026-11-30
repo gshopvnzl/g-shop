@@ -74,7 +74,7 @@ export default async function AdminPackagesPage(props: {
         description={`${total} paquete(s)${hasFilters ? " con los filtros actuales." : " vinculados al Código de Cliente."}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <a href={exportHref} className={buttonVariants({ variant: "outline" })}>
+            <a data-tour="pkg-export" href={exportHref} className={buttonVariants({ variant: "outline" })}>
               <Download className="h-4 w-4" /> Exportar Excel (CSV)
             </a>
             <Link href="/bodega" className={buttonVariants({ variant: "outline" })}>

@@ -276,9 +276,14 @@ export async function submitPackagePaymentProof(input: {
     const parsed = proofSchema.parse(input);
 
     const updatedCount = await prisma.$transaction(async (tx) => {
-      // Anti-IDOR: solo actualiza paquetes que pertenezcan al cliente autenticado y no estén pagados
+      // Anti-IDOR: solo actualiza paquetes ya recibidos que pertenezcan al cliente autenticado y no estén pagados
       const own = await tx.package.findMany({
-        where: { id: { in: parsed.packageIds }, clientId: me.id, paymentStatus: { not: "PAID" } },
+        where: {
+          id: { in: parsed.packageIds },
+          clientId: me.id,
+          status: { not: "PRE_ALERT" },
+          paymentStatus: { not: "PAID" },
+        },
         select: { id: true, trackingCode: true },
       });
       if (own.length === 0) {

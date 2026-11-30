@@ -169,7 +169,7 @@ export function ClientLogisticsPanel({
   ];
 
   return (
-    <section className="space-y-5">
+    <section data-tour="client-logistics" className="space-y-5">
       {/* Cabecera de la sección logística con acciones rápidas */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

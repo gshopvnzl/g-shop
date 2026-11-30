@@ -289,7 +289,7 @@ export default async function PaymentsPage(props: {
 
       {/* Pagos de paquetes enviados desde el Portal */}
       {pkgPayments.length > 0 ? (
-        <Card className="mb-5 overflow-hidden rounded-2xl border-brand/35 shadow-sm">
+        <Card data-tour="pay-packages" className="mb-5 overflow-hidden rounded-2xl border-brand/35 shadow-sm">
           <CardHeader className="border-b bg-accent/25 py-3.5">
             <CardTitle className="flex items-center gap-2 text-base">
               <Boxes className="h-4 w-4 text-brand-strong" />

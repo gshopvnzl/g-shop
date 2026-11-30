@@ -234,7 +234,7 @@ export default async function DashboardPage() {
       </div>
 
       {d.recentPackageProofs.length > 0 ? (
-        <Card className="mt-6 border-amber-300/80 bg-amber-50/30 shadow-sm">
+        <Card data-tour="dash-pkg-proofs" className="mt-6 border-amber-300/80 bg-amber-50/30 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-white">

@@ -126,7 +126,7 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
   }
 
   return (
-    <Card className="border-brand/35 shadow-sm">
+    <Card data-tour="set-tariffs" className="border-brand/35 shadow-sm">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Calculator className="h-5 w-5 text-brand-strong" />

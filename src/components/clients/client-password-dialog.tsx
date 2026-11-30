@@ -76,7 +76,7 @@ export function ClientPasswordCard({
   const [saved, setSaved] = useState(false);
 
   return (
-    <Card>
+    <Card data-tour="client-password">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <KeyRound className="h-4 w-4 text-brand-strong" />

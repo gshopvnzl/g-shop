@@ -27,7 +27,7 @@ export function EmailSettingsCard({
   }
 
   return (
-    <Card>
+    <Card data-tour="set-email">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Mail className="h-4 w-4 text-brand-strong" /> Correos automáticos a clientes

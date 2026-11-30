@@ -41,7 +41,7 @@ export function LotBatchAction({
   }
 
   return (
-    <div className="mb-4 space-y-2 rounded-2xl border border-border/80 bg-card/90 p-3 shadow-sm">
+    <div data-tour="pkg-lots" className="mb-4 space-y-2 rounded-2xl border border-border/80 bg-card/90 p-3 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wide text-foreground">
           <Layers className="h-4 w-4 text-brand-strong" /> Mover lote completo:
