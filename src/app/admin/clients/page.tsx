@@ -4,7 +4,6 @@ import { ArrowRight, Boxes, CheckCircle2, MapPin, MessageCircle, Search, UserPlu
 import { prisma } from "@/lib/prisma";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ClientPasswordButton } from "@/components/clients/client-password-dialog";
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/layout/page-header";
 import { resolvePackageQuote } from "@/lib/package-pricing";
@@ -289,8 +288,8 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                         </span>
                       </Link>
                     </td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-flex rounded-md border border-border bg-secondary/80 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="inline-flex whitespace-nowrap rounded-md border border-border bg-secondary/80 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
                         {c.profile?.clientCode ?? "—"}
                       </span>
                     </td>
@@ -365,20 +364,12 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                       {formatDate(c.packages[0]?.createdAt)}
                     </td>
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <ClientPasswordButton
-                          clientId={c.id}
-                          clientName={c.name}
-                          clientCode={c.profile?.clientCode}
-                          email={c.email}
-                        />
-                        <Link
-                          href={`/admin/clients/${c.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-strong transition-colors hover:bg-accent/50"
-                        >
-                          Historial / Ficha <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </div>
+                      <Link
+                        href={`/admin/clients/${c.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-strong transition-colors hover:bg-accent/50"
+                      >
+                        Ver ficha <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
                     </td>
                   </tr>
                 );
