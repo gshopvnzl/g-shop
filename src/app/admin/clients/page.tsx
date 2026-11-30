@@ -3,6 +3,7 @@ import { ArrowRight, Boxes, MapPin, MessageCircle, Search, ShoppingBag, UserPlus
 import { prisma } from "@/lib/prisma";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ClientPasswordButton } from "@/components/clients/client-password-dialog";
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/layout/page-header";
 import { buildWaLink } from "@/lib/whatsapp";
@@ -236,12 +237,20 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                       {formatDate(c.clientOrders[0]?.createdAt)}
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <Link
-                        href={`/admin/clients/${c.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-strong transition-colors hover:bg-accent/50"
-                      >
-                        Ver ficha <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <ClientPasswordButton
+                          clientId={c.id}
+                          clientName={c.name}
+                          clientCode={c.profile?.clientCode}
+                          email={c.email}
+                        />
+                        <Link
+                          href={`/admin/clients/${c.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-strong transition-colors hover:bg-accent/50"
+                        >
+                          Ver ficha <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );

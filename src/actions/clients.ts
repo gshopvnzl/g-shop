@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/dal";
@@ -115,5 +117,40 @@ export async function archiveClient(clientId: string) {
     });
     revalidatePath("/admin/clients");
     return { redirectTo: "/admin/clients" };
+  });
+}
+
+export async function resetClientPassword(clientId: string, formData: FormData) {
+  return safe(async () => {
+    const admin = await requireAdmin();
+    const rawPassword = String(formData.get("password") ?? "");
+    const rawConfirm = formData.get("confirmPassword");
+    const password = z
+      .string()
+      .min(8, "La nueva contraseña debe tener al menos 8 caracteres.")
+      .max(100, "La contraseña es demasiado larga.")
+      .parse(rawPassword);
+
+    if (typeof rawConfirm === "string" && rawConfirm !== password) {
+      throw new AppError("VALIDATION", "Las contraseñas no coinciden.");
+    }
+
+    const target = await prisma.user.findFirst({
+      where: { id: clientId, role: "CLIENT", deletedAt: null },
+      select: { id: true, email: true },
+    });
+    if (!target) throw new AppError("NOT_FOUND", "Cliente no encontrado.");
+    if (!target.email) {
+      throw new AppError("VALIDATION", "Guarda primero un correo electrónico en la ficha del cliente para que pueda iniciar sesión.");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: target.id }, data: { passwordHash } });
+      await audit(tx, { actorId: admin.id, action: "client.password_reset", entity: "User", entityId: target.id });
+    });
+
+    revalidatePath("/admin/clients");
+    revalidatePath(`/admin/clients/${target.id}`);
   });
 }

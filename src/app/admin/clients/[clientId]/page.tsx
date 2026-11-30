@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ActionForm } from "@/components/action-form";
 import { ActionButton } from "@/components/action-button";
 import { ClientFields } from "@/components/client-fields";
+import { ClientPasswordCard } from "@/components/clients/client-password-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
@@ -44,6 +45,12 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
         </Card>
 
         <div className="space-y-6">
+          <ClientPasswordCard
+            clientId={client.id}
+            email={client.email}
+            hasPassword={Boolean(client.passwordHash)}
+          />
+
           <Card>
             <CardHeader><CardTitle>Historial de órdenes</CardTitle></CardHeader>
             <CardContent>
