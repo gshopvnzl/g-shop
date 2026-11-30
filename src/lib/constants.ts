@@ -116,6 +116,20 @@ export const PACKAGE_STATUS_STYLE: Record<PackageStatus, string> = {
   DELIVERED: "bg-emerald-50 text-emerald-800 border-emerald-200",
 };
 
+export type PackagePaymentStatus = "UNPAID" | "PROOF_SENT" | "PAID";
+
+export const PACKAGE_PAYMENT_LABEL: Record<PackagePaymentStatus, string> = {
+  UNPAID: "Por pagar",
+  PROOF_SENT: "Comprobante en revisión",
+  PAID: "Pagado",
+};
+
+export const PACKAGE_PAYMENT_STYLE: Record<PackagePaymentStatus, string> = {
+  UNPAID: "bg-amber-50 text-amber-800 border-amber-200",
+  PROOF_SENT: "bg-sky-50 text-sky-800 border-sky-200",
+  PAID: "bg-emerald-50 text-emerald-800 border-emerald-200",
+};
+
 export const SHIPMENT_LABEL: Record<ShipmentType, string> = {
   AIR: "Aéreo",
   SEA: "Marítimo",

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, HelpCircle, PlayCircle, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, GripVertical, HelpCircle, PlayCircle, X } from "lucide-react";
 import { markTourSeen } from "@/actions/tours";
 import { TOURS, getTour, tourForPath, type Tour, type TourArea } from "@/lib/tours";
 import { cn } from "@/lib/utils";
@@ -121,46 +121,250 @@ export function TourProvider({ areas, seen, welcomeTourId, homePath, helpPath, c
         </div>
       ) : null}
 
-      {/* Botón flotante de ayuda (elevado sobre el mar animado) */}
+      {/* Botón flotante de ayuda arrastrable por los bordes de la pantalla */}
       {mounted && !active ? (
-        <div className="fixed bottom-24 right-4 z-40 print:hidden sm:bottom-28">
-          {menuOpen ? (
-            <>
-              <button type="button" aria-label="Cerrar menú de ayuda" className="fixed inset-0 cursor-default" onClick={() => setMenuOpen(false)} />
-              <div role="menu" className="absolute bottom-14 right-0 w-72 rounded-2xl border bg-card p-2 shadow-2xl">
-                {contextTour ? (
-                  <button role="menuitem" type="button" onClick={() => start(contextTour.id)} className="flex w-full items-start gap-3 rounded-xl p-3 text-left hover:bg-muted">
-                    <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
-                    <span><strong className="block text-sm">Tutorial de esta pantalla</strong><span className="text-xs text-muted-foreground">{contextTour.title}</span></span>
-                  </button>
-                ) : null}
-                {welcomeTourId && tours.some((t) => t.id === welcomeTourId) && contextTour?.id !== welcomeTourId ? (
-                  <button role="menuitem" type="button" onClick={() => start(welcomeTourId)} className="flex w-full items-start gap-3 rounded-xl p-3 text-left hover:bg-muted">
-                    <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
-                    <span><strong className="block text-sm">Recorrido general</strong><span className="text-xs text-muted-foreground">{getTour(welcomeTourId)?.title}</span></span>
-                  </button>
-                ) : null}
-                {helpPath ? (
-                  <Link role="menuitem" href={helpPath} onClick={() => setMenuOpen(false)} className="flex items-start gap-3 rounded-xl p-3 hover:bg-muted">
-                    <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
-                    <span><strong className="block text-sm">Centro de ayuda</strong><span className="text-xs text-muted-foreground">Todos los tutoriales y preguntas frecuentes</span></span>
-                  </Link>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            aria-label="Ayuda y tutoriales"
-            className="relative inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-xl hover:bg-primary/90"
-          >
-            <HelpCircle className="h-5 w-5" /> Ayuda
-          </button>
-        </div>
+        <DraggableHelpDock
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+          contextTour={contextTour}
+          welcomeTourId={welcomeTourId}
+          tours={tours}
+          helpPath={helpPath}
+          onStart={start}
+        />
       ) : null}
     </TourContext.Provider>
+  );
+}
+
+const HELP_DOCK_KEY = "gshop_help_dock_v1";
+
+function DraggableHelpDock({
+  menuOpen,
+  setMenuOpen,
+  contextTour,
+  welcomeTourId,
+  tours,
+  helpPath,
+  onStart,
+}: {
+  menuOpen: boolean;
+  setMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  contextTour: Tour | undefined;
+  welcomeTourId?: string;
+  tours: Tour[];
+  helpPath?: string;
+  onStart: (id: string) => void;
+}) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const [dragging, setDragging] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Calcula posición inicial (restaura desde localStorage si existe; si no, borde inferior derecho)
+  useEffect(() => {
+    const pad = 16;
+    const btnW = btnRef.current?.offsetWidth || 124;
+    const btnH = btnRef.current?.offsetHeight || 48;
+    const clamp = (x: number, y: number) => ({
+      x: Math.max(pad, Math.min(window.innerWidth - btnW - pad, x)),
+      y: Math.max(pad, Math.min(window.innerHeight - btnH - pad, y)),
+    });
+
+    try {
+      const saved = window.localStorage.getItem(HELP_DOCK_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { side: "left" | "right"; yRatio: number };
+        const x = parsed.side === "left" ? pad : window.innerWidth - btnW - pad;
+        const y = parsed.yRatio * Math.max(1, window.innerHeight - btnH - pad * 2) + pad;
+        setPos(clamp(x, y));
+      } else {
+        setPos(clamp(window.innerWidth - btnW - pad, window.innerHeight - btnH - 104));
+      }
+    } catch {
+      setPos(clamp(window.innerWidth - btnW - pad, window.innerHeight - btnH - 104));
+    }
+
+    const onResize = () => {
+      setPos((prev) => {
+        if (!prev) return prev;
+        const w = btnRef.current?.offsetWidth || 124;
+        const h = btnRef.current?.offsetHeight || 48;
+        const isLeft = prev.x < window.innerWidth / 2;
+        return {
+          x: isLeft ? pad : Math.max(pad, window.innerWidth - w - pad),
+          y: Math.max(pad, Math.min(window.innerHeight - h - pad, prev.y)),
+        };
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pos?.x ?? rect.left,
+      originY: pos?.y ?? rect.top,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.hypot(dx, dy) >= 6) {
+      d.moved = true;
+      setDragging(true);
+      setMenuOpen(false);
+    }
+    if (!d.moved) return;
+
+    const pad = 12;
+    const w = e.currentTarget.offsetWidth || 124;
+    const h = e.currentTarget.offsetHeight || 48;
+    const nextX = Math.max(pad, Math.min(window.innerWidth - w - pad, d.originX + dx));
+    const nextY = Math.max(pad, Math.min(window.innerHeight - h - pad, d.originY + dy));
+    setPos({ x: nextX, y: nextY });
+  }
+
+  function finishDrag(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (!d.moved) {
+      setMenuOpen((o) => !o);
+      return;
+    }
+
+    setDragging(false);
+    const pad = 16;
+    const w = e.currentTarget.offsetWidth || 124;
+    const h = e.currentTarget.offsetHeight || 48;
+    const curX = pos?.x ?? d.originX;
+    const curY = pos?.y ?? d.originY;
+    // Se adhiere suavemente al borde izquierdo o derecho más cercano
+    const side: "left" | "right" = curX + w / 2 < window.innerWidth / 2 ? "left" : "right";
+    const snappedX = side === "left" ? pad : Math.max(pad, window.innerWidth - w - pad);
+    const snappedY = Math.max(pad, Math.min(window.innerHeight - h - pad, curY));
+    setPos({ x: snappedX, y: snappedY });
+
+    try {
+      const span = Math.max(1, window.innerHeight - h - pad * 2);
+      window.localStorage.setItem(HELP_DOCK_KEY, JSON.stringify({ side, yRatio: (snappedY - pad) / span }));
+    } catch {
+      // ignora errores de almacenamiento privado
+    }
+  }
+
+  const isLeft = pos ? pos.x < (typeof window !== "undefined" ? window.innerWidth / 2 : 500) : false;
+  const isTop = pos ? pos.y < (typeof window !== "undefined" ? window.innerHeight / 2 : 400) : false;
+
+  return (
+    <div
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      className={`fixed z-40 print:hidden ${
+        pos ? "" : "bottom-24 right-4 sm:bottom-28"
+      } ${dragging ? "" : "transition-[left,top] duration-300 ease-out"}`}
+    >
+      {menuOpen ? (
+        <>
+          <button
+            type="button"
+            aria-label="Cerrar menú de ayuda"
+            className="fixed inset-0 cursor-default"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div
+            role="menu"
+            className={`absolute w-72 rounded-2xl border bg-card p-2 shadow-2xl ${
+              isTop ? "top-14" : "bottom-14"
+            } ${isLeft ? "left-0" : "right-0"}`}
+          >
+            {contextTour ? (
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => onStart(contextTour.id)}
+                className="flex w-full items-start gap-3 rounded-xl p-3 text-left hover:bg-muted"
+              >
+                <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
+                <span>
+                  <strong className="block text-sm">Tutorial de esta pantalla</strong>
+                  <span className="text-xs text-muted-foreground">{contextTour.title}</span>
+                </span>
+              </button>
+            ) : null}
+            {welcomeTourId && tours.some((t) => t.id === welcomeTourId) && contextTour?.id !== welcomeTourId ? (
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => onStart(welcomeTourId)}
+                className="flex w-full items-start gap-3 rounded-xl p-3 text-left hover:bg-muted"
+              >
+                <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
+                <span>
+                  <strong className="block text-sm">Recorrido general</strong>
+                  <span className="text-xs text-muted-foreground">{getTour(welcomeTourId)?.title}</span>
+                </span>
+              </button>
+            ) : null}
+            {helpPath ? (
+              <Link
+                role="menuitem"
+                href={helpPath}
+                onClick={() => setMenuOpen(false)}
+                className="flex items-start gap-3 rounded-xl p-3 hover:bg-muted"
+              >
+                <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-brand-strong" />
+                <span>
+                  <strong className="block text-sm">Centro de ayuda</strong>
+                  <span className="text-xs text-muted-foreground">Todos los tutoriales y preguntas frecuentes</span>
+                </span>
+              </Link>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      <button
+        ref={btnRef}
+        type="button"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        aria-expanded={menuOpen}
+        aria-label="Ayuda y tutoriales (arrastra para mover por los bordes)"
+        title="Clic para abrir ayuda · Arrastra para mover por los bordes"
+        className={`relative inline-flex h-11 select-none touch-none items-center gap-1.5 rounded-full bg-primary pl-3 pr-4 text-sm font-bold text-primary-foreground shadow-xl transition-transform hover:bg-primary/90 ${
+          dragging ? "scale-105 cursor-grabbing shadow-2xl" : "cursor-grab"
+        }`}
+      >
+        <GripVertical className="h-3.5 w-3.5 opacity-60" />
+        <HelpCircle className="h-4 w-4" />
+        <span>Ayuda</span>
+      </button>
+    </div>
   );
 }
 

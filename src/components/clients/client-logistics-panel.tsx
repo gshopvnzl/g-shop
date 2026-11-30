@@ -8,15 +8,17 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
+  FileCheck2,
   History,
   Loader2,
   MessageCircle,
   PackagePlus,
+  Printer,
   Search,
   Trash2,
   TrendingUp,
 } from "lucide-react";
-import { bulkUpdatePackageStatus, deletePackage } from "@/actions/warehouse";
+import { bulkUpdatePackageStatus, deletePackage, updatePackagePaymentStatus } from "@/actions/warehouse";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
 import { PackageForm } from "@/components/bodega/package-form";
@@ -28,7 +30,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { PACKAGE_STATUS_LABEL, SHIPMENT_LABEL, type OriginOption } from "@/lib/constants";
+import {
+  PACKAGE_PAYMENT_LABEL,
+  PACKAGE_PAYMENT_STYLE,
+  PACKAGE_STATUS_LABEL,
+  SHIPMENT_LABEL,
+  type OriginOption,
+} from "@/lib/constants";
 import { allowedNextStatuses } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 import { buildWaLink } from "@/lib/whatsapp";
@@ -111,6 +119,24 @@ export function ClientLogisticsPanel({
       setToast({
         title: "Paquete eliminado",
         description: `Se eliminó el paquete ${res.trackingCode}.`,
+      });
+      router.refresh();
+    });
+  }
+
+  function handlePaymentToggle(packageId: string, trackingCode: string, nextStatus: "PAID" | "UNPAID") {
+    startTransition(async () => {
+      const res = await updatePackagePaymentStatus(packageId, nextStatus);
+      if (!res.ok) {
+        setToast({ title: "No se pudo actualizar el pago", description: res.error });
+        return;
+      }
+      setToast({
+        title: nextStatus === "PAID" ? "Pago confirmado" : "Pago revertido",
+        description:
+          nextStatus === "PAID"
+            ? `El paquete ${trackingCode} quedó marcado como Pagado.`
+            : `El paquete ${trackingCode} volvió a Por pagar.`,
       });
       router.refresh();
     });
@@ -457,6 +483,46 @@ export function ClientLogisticsPanel({
                           </p>
                         )}
                         {r.dims ? <p className="text-[11px] text-muted-foreground">{r.dims} cm</p> : null}
+                        {r.status !== "PRE_ALERT" ? (
+                          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t pt-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${PACKAGE_PAYMENT_STYLE[r.paymentStatus]}`}
+                              title={r.paidAt ? `Pagado el ${r.paidAt}` : r.paymentProofNote ?? undefined}
+                            >
+                              {r.paymentStatus === "PAID" ? <CheckCircle2 className="h-2.5 w-2.5" /> : null}
+                              {PACKAGE_PAYMENT_LABEL[r.paymentStatus]}
+                            </span>
+                            {r.paymentProofUrl ? (
+                              <a
+                                href={r.paymentProofUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={r.paymentProofNote ? `Comprobante: ${r.paymentProofNote}` : "Ver comprobante"}
+                                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                              >
+                                <FileCheck2 className="h-3 w-3" /> Recibo
+                              </a>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() =>
+                                handlePaymentToggle(
+                                  r.id,
+                                  r.trackingCode,
+                                  r.paymentStatus === "PAID" ? "UNPAID" : "PAID",
+                                )
+                              }
+                              className="text-[11px] font-semibold text-primary underline decoration-dotted hover:text-brand-strong disabled:opacity-50"
+                            >
+                              {r.paymentStatus === "PAID"
+                                ? "Desmarcar"
+                                : r.paymentStatus === "PROOF_SENT"
+                                  ? "Aprobar pago"
+                                  : "Marcar pagado"}
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     </div>
 
@@ -521,6 +587,14 @@ export function ClientLogisticsPanel({
                             })
                           }
                         />
+                        <Link
+                          href={`/bodega/etiqueta/${r.id}`}
+                          target="_blank"
+                          title={`Imprimir etiqueta de ${r.trackingCode}`}
+                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                        >
+                          <Printer className="h-3.5 w-3.5" /> Etiqueta
+                        </Link>
                         {nextStatuses.length > 0 ? (
                           <Select
                             aria-label={`Cambiar estado de ${r.trackingCode}`}

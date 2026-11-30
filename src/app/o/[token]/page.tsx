@@ -17,7 +17,8 @@ import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
 import { DOC_TYPE_LABEL, PAYMENT_METHOD_LABEL, PORTAL_FLOW, STATUS_LABEL } from "@/lib/constants";
 import { D, round2 } from "@/lib/totals";
-import { formatDate, formatMoney, onlyDigits } from "@/lib/utils";
+import { formatDate, formatMoney } from "@/lib/utils";
+import { normalizeWhatsappPhone } from "@/lib/whatsapp";
 import type { OrderStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +71,7 @@ export default async function PortalPage(props: { params: Promise<{ token: strin
   for (const h of order.history) dates[h.toStatus] = formatDate(h.createdAt);
 
   const hasTracking = order.carrier || order.trackingNumber || order.trackingUrl || order.estimatedDelivery;
-  const wa = settings.whatsappNumber ? `https://wa.me/${onlyDigits(settings.whatsappNumber)}` : null;
+  const wa = settings.whatsappNumber ? `https://wa.me/${normalizeWhatsappPhone(settings.whatsappNumber)}` : null;
 
   return (
     <div className="relative min-h-screen bg-background">

@@ -1,5 +1,5 @@
 import type { Prisma, PackageStatus, ShipmentType } from "@prisma/client";
-import type { PackageOrigin } from "@/lib/constants";
+import type { PackageOrigin, PackagePaymentStatus } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { buildWaLink } from "@/lib/whatsapp";
@@ -17,18 +17,24 @@ export const parseOrigin = (s?: string): PackageOrigin | undefined => {
   return code && /^[A-Z0-9_]{2,24}$/.test(code) ? code : undefined;
 };
 
+export const parsePaymentStatus = (s?: string): PackagePaymentStatus | undefined =>
+  s === "UNPAID" || s === "PROOF_SENT" || s === "PAID" ? s : undefined;
+
 export type PackageListOpts = {
   status?: PackageStatus;
   shipmentType?: ShipmentType;
   origin?: PackageOrigin;
+  lot?: string;
+  paymentStatus?: PackagePaymentStatus;
   q?: string;
   clientId?: string;
   take?: number;
   skip?: number;
 };
 
-function buildPackageWhere(opts: PackageListOpts, includePiecesSearch = true): Prisma.PackageWhereInput {
+function buildPackageWhere(opts: PackageListOpts, includeExtended = true): Prisma.PackageWhereInput {
   const q = opts.q?.trim();
+  const lot = opts.lot?.trim();
   const parsedOrderNum = q && /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : NaN;
   const orderNumberQuery =
     Number.isInteger(parsedOrderNum) && parsedOrderNum > 0 && parsedOrderNum <= 2_147_483_647 ? parsedOrderNum : null;
@@ -39,12 +45,14 @@ function buildPackageWhere(opts: PackageListOpts, includePiecesSearch = true): P
     ...(opts.status ? { status: opts.status } : {}),
     ...(opts.shipmentType ? { shipmentType: opts.shipmentType } : {}),
     ...(opts.origin ? { origin: opts.origin } : {}),
+    ...(lot ? { lotNumber: { equals: lot, mode: "insensitive" } } : {}),
+    ...(includeExtended && opts.paymentStatus ? { paymentStatus: opts.paymentStatus } : {}),
     ...(opts.clientId ? { clientId: opts.clientId } : {}),
     ...(q
       ? {
           OR: [
             { trackingCode: { contains: q.toUpperCase() } },
-            ...(includePiecesSearch ? [{ pieces: { some: { trackingCode: { contains: q.toUpperCase() } } } }] : []),
+            ...(includeExtended ? [{ pieces: { some: { trackingCode: { contains: q.toUpperCase() } } } }] : []),
             { lotNumber: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
             { store: { contains: q, mode: "insensitive" } },
@@ -76,6 +84,10 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
+    paymentStatus?: string;
+    paymentProofUrl?: string | null;
+    paymentProofNote?: string | null;
+    paidAt?: Date | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -93,6 +105,10 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
+        paymentStatus: true,
+        paymentProofUrl: true,
+        paymentProofNote: true,
+        paidAt: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -177,6 +193,10 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       ratePerKg: ratePerKgStr,
       rateExchangeToUsd: rateExStr,
       quote,
+      paymentStatus: (p.paymentStatus === "PAID" || p.paymentStatus === "PROOF_SENT" ? p.paymentStatus : "UNPAID") as PackagePaymentStatus,
+      paymentProofUrl: p.paymentProofUrl ?? null,
+      paymentProofNote: p.paymentProofNote ?? null,
+      paidAt: p.paidAt ? formatDate(p.paidAt) : null,
       estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
       estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
       receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,
@@ -204,4 +224,17 @@ export async function listPackageRowsPage(opts: Omit<PackageListOpts, "take" | "
     countPromise,
   ]);
   return { rows, total };
+}
+
+/** Lista los lotes activos (con paquetes no entregados) para filtrar o mover un lote completo en 1 clic. */
+export async function listActiveLots(): Promise<{ lotNumber: string; count: number }[]> {
+  const grouped = await prisma.package.groupBy({
+    by: ["lotNumber"],
+    where: { lotNumber: { not: null }, status: { not: "DELIVERED" } },
+    _count: { _all: true },
+    orderBy: { lotNumber: "asc" },
+  });
+  return grouped
+    .filter((g): g is typeof g & { lotNumber: string } => Boolean(g.lotNumber && g.lotNumber.trim()))
+    .map((g) => ({ lotNumber: g.lotNumber.trim(), count: g._count._all }));
 }

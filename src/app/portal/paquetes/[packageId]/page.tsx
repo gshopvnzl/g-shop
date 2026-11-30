@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRolePage } from "@/lib/dal";
 import { CLIENT_ROLES } from "@/lib/roles";
 import { PackageCard } from "@/components/portal/package-card";
+import type { PackagePaymentStatus } from "@/lib/constants";
 import { formatPackageDims, getPackageStatusLabel } from "@/lib/package-labels";
 import { resolvePackageQuote } from "@/lib/package-pricing";
 import { getAllOrigins } from "@/services/origins.service";
@@ -37,6 +38,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
+    paymentStatus?: string | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
@@ -52,6 +54,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
+        paymentStatus: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -70,6 +73,9 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
     });
   }
   if (!p) notFound();
+
+  const paymentStatus: PackagePaymentStatus =
+    p.paymentStatus === "PAID" || p.paymentStatus === "PROOF_SENT" ? p.paymentStatus : "UNPAID";
 
   const weightStr = p.weightKg?.toString() ?? null;
   const quote = resolvePackageQuote(
@@ -101,6 +107,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
             weightKg: weightStr,
             dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
             quote,
+            paymentStatus,
             estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate, receivedAt: p.receivedAt,
           }}
         />

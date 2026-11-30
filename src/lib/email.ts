@@ -1,0 +1,131 @@
+// Servicio de correos automáticos sin dependencias externas (usa Resend HTTP API vía fetch).
+// Si RESEND_API_KEY no está configurado en el entorno, se omite limpiamente sin bloquear ninguna operación.
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function appBaseUrl(): string {
+  return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000").replace(/\/$/, "");
+}
+
+async function sendEmail(input: { to: string; subject: string; html: string }) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey || !input.to || !input.to.includes("@")) return { sent: false as const };
+  const from = process.env.EMAIL_FROM?.trim() || "Notificaciones <onboarding@resend.dev>";
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [input.to],
+        subject: input.subject,
+        html: input.html,
+      }),
+    });
+    if (!res.ok) {
+      console.error("[email]", res.status, await res.text().catch(() => ""));
+      return { sent: false as const };
+    }
+    return { sent: true as const };
+  } catch (err) {
+    console.error("[email]", err);
+    return { sent: false as const };
+  }
+}
+
+export async function sendPackageStatusEmail(input: {
+  to?: string | null;
+  clientName: string;
+  businessName: string;
+  trackingCode: string;
+  last4: string;
+  statusLabel: string;
+  originLabel: string;
+  amountFormatted?: string | null;
+  photoUrl?: string | null;
+  isReadyForPickup?: boolean;
+}) {
+  if (!input.to) return;
+  const brand = escapeHtml(input.businessName || "Go Shop");
+  const firstName = escapeHtml(input.clientName.split(" ")[0] || "Cliente");
+  const tracking = escapeHtml(input.trackingCode);
+  const last4 = escapeHtml(input.last4);
+  const status = escapeHtml(input.statusLabel);
+  const origin = escapeHtml(input.originLabel);
+  const portalLink = `${appBaseUrl()}/portal`;
+
+  const subject = input.isReadyForPickup
+    ? `📦 Tu paquete …${input.last4} ya está listo para retirar — ${input.businessName || "Go Shop"}`
+    : `📦 Actualización de tu paquete …${input.last4}: ${input.statusLabel}`;
+
+  const amountRow = input.amountFormatted
+    ? `<p style="margin:12px 0;padding:12px 16px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;color:#065f46;font-size:15px;"><strong>Total a pagar:</strong> ${escapeHtml(input.amountFormatted)}</p>`
+    : "";
+
+  const photoBlock =
+    input.photoUrl && /^https:\/\//i.test(input.photoUrl)
+      ? `<div style="margin:16px 0;"><img src="${escapeHtml(input.photoUrl)}" alt="Foto paquete ${last4}" style="max-width:220px;border-radius:12px;border:1px solid #e5e7eb;" /></div>`
+      : "";
+
+  const html = `
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
+    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+    <h1 style="font-size:20px;margin:0 0 12px;">Hola ${firstName}, tu paquete tiene una actualización</h1>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
+      Tu envío con guía <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>) desde <strong>${origin}</strong> ahora se encuentra en estado:
+    </p>
+    <p style="display:inline-block;margin:0 0 14px;padding:8px 14px;background:#111827;color:#ffffff;border-radius:999px;font-weight:700;font-size:13px;">${status}</p>
+    ${amountRow}
+    ${photoBlock}
+    <p style="margin:20px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#f59e0b;color:#111827;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Ver mi paquete en el portal</a>
+    </p>
+  </div>`;
+
+  await sendEmail({ to: input.to, subject, html });
+}
+
+export async function sendPackagePaymentApprovedEmail(input: {
+  to?: string | null;
+  clientName: string;
+  businessName: string;
+  trackingCode: string;
+  last4: string;
+  amountFormatted?: string | null;
+}) {
+  if (!input.to) return;
+  const brand = escapeHtml(input.businessName || "Go Shop");
+  const firstName = escapeHtml(input.clientName.split(" ")[0] || "Cliente");
+  const tracking = escapeHtml(input.trackingCode);
+  const last4 = escapeHtml(input.last4);
+  const portalLink = `${appBaseUrl()}/portal`;
+
+  const html = `
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
+    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+    <h1 style="font-size:20px;margin:0 0 12px;">¡Confirmamos tu pago, ${firstName}!</h1>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
+      El pago de tu paquete <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>)${input.amountFormatted ? ` por <strong>${escapeHtml(input.amountFormatted)}</strong>` : ""} ha sido aprobado y marcado como <strong>Pagado ✓</strong>.
+    </p>
+    <p style="margin:20px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Ir a mi portal</a>
+    </p>
+  </div>`;
+
+  await sendEmail({
+    to: input.to,
+    subject: `✅ Pago confirmado · Paquete …${input.last4} — ${input.businessName || "Go Shop"}`,
+    html,
+  });
+}

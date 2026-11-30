@@ -9,6 +9,8 @@ import { LogisticsIllustration } from "@/components/auth/logistics-illustration"
 import { PackageCard, type ClientPackage } from "@/components/portal/package-card";
 import { PackageFilters } from "@/components/portal/package-filters";
 import { PortalQuoteSummary, type ActivePortalAlertItem } from "@/components/portal/portal-quote-summary";
+import type { PortalPaymentAccount } from "@/components/portal/portal-payment-proof-dialog";
+import type { PackagePaymentStatus } from "@/lib/constants";
 import { PreAlertButton } from "@/components/portal/pre-alert-form";
 import { PreAlertsSection, type PreAlertItem } from "@/components/portal/pre-alerts-section";
 import { RecentUpdates, type RecentUpdateItem } from "@/components/portal/recent-updates";
@@ -36,7 +38,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [user, settings, addresses, grouped, preAlertRows, recentHistory, origins, allOrigins] = await Promise.all([
+  const [user, settings, addresses, grouped, preAlertRows, recentHistory, origins, allOrigins, paymentAccountsRaw] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: me.id },
       select: {
@@ -76,7 +78,23 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     }),
     getActiveOrigins(),
     getAllOrigins(),
+    prisma.paymentAccount.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, label: true, method: true, currency: true, details: true, instructions: true },
+    }),
   ]);
+
+  const paymentAccounts: PortalPaymentAccount[] = paymentAccountsRaw.map((a) => ({
+    id: a.id,
+    label: a.label,
+    method: a.method,
+    currency: a.currency,
+    details: (a.details && typeof a.details === "object" && !Array.isArray(a.details)
+      ? a.details
+      : {}) as Record<string, string>,
+    instructions: a.instructions,
+  }));
 
   const counts: Record<string, number> = {};
   for (const g of grouped) counts[g.status] = g._count._all;
@@ -130,6 +148,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
+    paymentStatus?: string | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
@@ -150,6 +169,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
           rateCurrency: true,
           ratePerKg: true,
           rateExchangeToUsd: true,
+          paymentStatus: true,
           pieces: {
             orderBy: { createdAt: "asc" },
             select: {
@@ -193,6 +213,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
+    paymentStatus?: string | null;
   };
   let activeForQuote: ActiveForQuoteRow[] = [];
   try {
@@ -215,6 +236,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
+        paymentStatus: true,
       },
     });
   } catch {
@@ -236,12 +258,16 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     });
   }
 
+  const normalizePayStatus = (v: string | null | undefined): PackagePaymentStatus =>
+    v === "PAID" || v === "PROOF_SENT" ? v : "UNPAID";
+
   const alertItems: ActivePortalAlertItem[] = activeForQuote.map((ap) => ({
     id: ap.id,
     trackingCode: ap.trackingCode,
     description: ap.description,
     store: ap.store,
     origin: ap.origin,
+    paymentStatus: normalizePayStatus(ap.paymentStatus),
     quote: resolvePackageQuote(
       {
         origin: ap.origin,
@@ -282,6 +308,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       weightKg: weightStr,
       dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
       quote,
+      paymentStatus: normalizePayStatus(p.paymentStatus),
       estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate, receivedAt: p.receivedAt,
     };
   });
@@ -411,6 +438,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         clientCode={clientCode}
         whatsappNumber={settings.whatsappNumber}
         origins={origins}
+        paymentAccounts={paymentAccounts}
       />
 
       {/* ───── Mis pre-alertas (siempre a la vista) ───── */}

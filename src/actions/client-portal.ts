@@ -10,6 +10,8 @@ import { CLIENT_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
 import { passwordChangeSchema, profileSchema } from "@/lib/register-schema";
 import { clientPreAlertSchema } from "@/lib/package-schema";
+import { STORAGE_KEY_RE, STORAGE_URL_RE } from "@/lib/storage";
+import { z } from "zod";
 import { audit } from "@/services/audit.service";
 import { getSettings } from "@/services/settings.service";
 
@@ -251,5 +253,67 @@ export async function deleteMyPreAlert(packageId: string) {
     revalidatePath("/bodega/paquetes");
     revalidatePath(`/bodega/clientes/${me.id}`);
     return removed;
+  });
+}
+
+const proofSchema = z.object({
+  packageIds: z.array(z.string().min(1)).min(1, "Selecciona al menos un paquete").max(50),
+  proofUrl: z.string().trim().regex(STORAGE_URL_RE, "Comprobante no válido"),
+  proofKey: z.string().trim().regex(STORAGE_KEY_RE, "Clave de comprobante no válida"),
+  note: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(240).optional()),
+});
+
+/** El cliente sube su comprobante de pago para uno o varios paquetes pendientes desde el Portal. */
+export async function submitPackagePaymentProof(input: {
+  packageIds: string[];
+  proofUrl: string;
+  proofKey: string;
+  note?: string;
+}) {
+  return safe(async () => {
+    const me = await requireRole(CLIENT_ROLES);
+    rateLimit(`pay-proof:${me.id}`, 15, 10 * 60_000);
+    const parsed = proofSchema.parse(input);
+
+    const updatedCount = await prisma.$transaction(async (tx) => {
+      // Anti-IDOR: solo actualiza paquetes que pertenezcan al cliente autenticado y no estén pagados
+      const own = await tx.package.findMany({
+        where: { id: { in: parsed.packageIds }, clientId: me.id, paymentStatus: { not: "PAID" } },
+        select: { id: true, trackingCode: true },
+      });
+      if (own.length === 0) {
+        throw new AppError("NOT_FOUND", "No hay paquetes pendientes por pagar en tu selección.");
+      }
+
+      await tx.package.updateMany({
+        where: { id: { in: own.map((o) => o.id) } },
+        data: {
+          paymentStatus: "PROOF_SENT",
+          paymentProofUrl: parsed.proofUrl,
+          paymentProofKey: parsed.proofKey,
+          paymentProofNote: parsed.note ?? null,
+          paymentSubmittedAt: new Date(),
+        },
+      });
+
+      await audit(tx, {
+        actorId: me.id,
+        actorType: "CLIENT",
+        action: "package.payment_proof_submitted",
+        entity: "Package",
+        entityId: own[0].id,
+        after: { count: own.length, trackings: own.map((o) => o.trackingCode), note: parsed.note ?? null },
+      });
+
+      return own.length;
+    });
+
+    revalidatePath("/portal");
+    revalidatePath("/portal/paquetes/[packageId]", "page");
+    revalidatePath("/admin/packages");
+    revalidatePath("/admin/clients");
+    revalidatePath(`/admin/clients/${me.id}`);
+    revalidatePath("/bodega/paquetes");
+    return { count: updatedCount };
   });
 }

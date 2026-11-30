@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { PackageStatus, ShipmentType } from "@prisma/client";
-import type { PackageOrigin } from "@/lib/constants";
-import { Check, MessageCircle, Receipt } from "lucide-react";
+import type { PackageOrigin, PackagePaymentStatus } from "@/lib/constants";
+import { Check, CheckCircle2, Clock, MessageCircle, Receipt } from "lucide-react";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { SHIPMENT_LABEL } from "@/lib/constants";
@@ -33,6 +33,7 @@ export type ClientPackage = {
   weightKg: string | null;
   dims: string | null;
   quote?: PackageQuote | null;
+  paymentStatus?: PackagePaymentStatus;
   estimatedArrivalDate: Date | null;
   deliveredDate: Date | null;
   receivedAt: Date | null;
@@ -149,21 +150,34 @@ export function PackageCard({
       {pkg.quote ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/75 px-4 py-3">
           <div className="space-y-0.5">
-            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-900">
-              <Receipt className="h-3.5 w-3.5" /> Cotización de envío
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-900">
+                <Receipt className="h-3.5 w-3.5" /> Cotización de envío
+              </p>
+              {pkg.paymentStatus === "PAID" ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <CheckCircle2 className="h-3 w-3" /> Pagado
+                </span>
+              ) : pkg.paymentStatus === "PROOF_SENT" ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                  <Clock className="h-3 w-3" /> Comprobante en revisión
+                </span>
+              ) : null}
+            </div>
             <p className="font-mono text-xs text-emerald-950 sm:text-sm">
               {pkg.quote.quantity} {pkg.quote.unitLabel} × {pkg.quote.sign}{pkg.quote.ratePerUnit}/{pkg.quote.unitLabel}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="text-right">
-              <span className="block text-[11px] font-medium text-emerald-800">Total a pagar</span>
+              <span className="block text-[11px] font-medium text-emerald-800">
+                {pkg.paymentStatus === "PAID" ? "Pagado" : "Total a pagar"}
+              </span>
               <span className="font-display text-lg font-extrabold tabular-nums text-emerald-900">
                 {pkg.quote.formattedTotal}
               </span>
             </div>
-            {waQuoteUrl ? (
+            {waQuoteUrl && pkg.paymentStatus !== "PAID" ? (
               <a
                 href={waQuoteUrl}
                 target="_blank"

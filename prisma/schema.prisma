@@ -461,8 +461,14 @@ model Package {
   rateUnit          String?  // "KG" | "CBM" | "CUFT"
   rateCurrency      String?  // "USD" ($) o "EUR" (€) aplicada al paquete
   ratePerKg         Decimal? @db.Decimal(10, 2) // tarifa por unidad aplicada
-  rateExchangeToUsd Decimal? @db.Decimal(12, 6) // tasa hacia USD aplicada
-  quotedUsd         Decimal? @db.Decimal(12, 2) // total cotizado en USD ($)
+  rateExchangeToUsd  Decimal?  @db.Decimal(12, 6) // tasa hacia USD aplicada
+  quotedUsd          Decimal?  @db.Decimal(12, 2) // total cotizado
+  paymentStatus      String    @default("UNPAID") // "UNPAID" | "PROOF_SENT" | "PAID"
+  paymentProofUrl    String?   // comprobante subido por el cliente (Cloudinary)
+  paymentProofKey    String?   // clave de almacenamiento del comprobante
+  paymentProofNote   String?   // método/referencia escrita por el cliente
+  paymentSubmittedAt DateTime? // fecha en que el cliente subió comprobante
+  paidAt             DateTime? // fecha en que Admin confirmó el pago
 
   shipmentType ShipmentType
   status       PackageStatus @default(RECEIVED_AT_WAREHOUSE)

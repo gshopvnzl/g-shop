@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageCircle, Trash2 } from "lucide-react";
+import { CheckCircle2, FileCheck2, Loader2, MessageCircle, Printer, Trash2 } from "lucide-react";
 import type { PackageStatus, Role } from "@prisma/client";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,15 @@ import { PackageReceiveButton } from "@/components/bodega/package-receive-dialog
 import type { PackageRow } from "@/components/bodega/package-row";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { bulkUpdatePackageStatus, deletePackage, reassignPackage } from "@/actions/warehouse";
-import { DEFAULT_ORIGINS, PACKAGE_STATUS_LABEL, SHIPMENT_LABEL, type OriginOption } from "@/lib/constants";
+import { bulkUpdatePackageStatus, deletePackage, reassignPackage, updatePackagePaymentStatus } from "@/actions/warehouse";
+import {
+  DEFAULT_ORIGINS,
+  PACKAGE_PAYMENT_LABEL,
+  PACKAGE_PAYMENT_STYLE,
+  PACKAGE_STATUS_LABEL,
+  SHIPMENT_LABEL,
+  type OriginOption,
+} from "@/lib/constants";
 import { allowedNextStatuses } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 
@@ -80,6 +87,22 @@ export function PackageTable({
         const next = new Set(s);
         next.delete(id);
         return next;
+      });
+      router.refresh();
+    });
+  }
+
+  function handlePaymentToggle(id: string, trackingCode: string, nextStatus: "PAID" | "UNPAID") {
+    setMsg(null);
+    start(async () => {
+      const res = await updatePackagePaymentStatus(id, nextStatus);
+      if (!res.ok) return setMsg({ type: "error", text: res.error });
+      setToast({
+        title: nextStatus === "PAID" ? "Pago confirmado" : "Pago revertido",
+        description:
+          nextStatus === "PAID"
+            ? `El paquete ${trackingCode} quedó marcado como Pagado.`
+            : `El paquete ${trackingCode} volvió a Por pagar.`,
       });
       router.refresh();
     });
@@ -226,6 +249,48 @@ export function PackageTable({
                       ) : !r.weightKg ? (
                         <span className="block text-[11px] text-muted-foreground">Sin peso / vol.</span>
                       ) : null}
+                      {r.status !== "PRE_ALERT" ? (
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${PACKAGE_PAYMENT_STYLE[r.paymentStatus]}`}
+                            title={r.paidAt ? `Pagado el ${r.paidAt}` : r.paymentProofNote ?? undefined}
+                          >
+                            {r.paymentStatus === "PAID" ? <CheckCircle2 className="h-2.5 w-2.5" /> : null}
+                            {PACKAGE_PAYMENT_LABEL[r.paymentStatus]}
+                          </span>
+                          {r.paymentProofUrl ? (
+                            <a
+                              href={r.paymentProofUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={r.paymentProofNote ? `Comprobante: ${r.paymentProofNote}` : "Ver comprobante de pago"}
+                              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-blue-700 hover:underline"
+                            >
+                              <FileCheck2 className="h-3 w-3" /> Recibo
+                            </a>
+                          ) : null}
+                          {role === "ADMIN" ? (
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() =>
+                                handlePaymentToggle(
+                                  r.id,
+                                  r.trackingCode,
+                                  r.paymentStatus === "PAID" ? "UNPAID" : "PAID",
+                                )
+                              }
+                              className="text-[10px] font-semibold text-primary underline decoration-dotted hover:text-brand-strong disabled:opacity-50"
+                            >
+                              {r.paymentStatus === "PAID"
+                                ? "Desmarcar"
+                                : r.paymentStatus === "PROOF_SENT"
+                                  ? "Aprobar pago"
+                                  : "Marcar pagado"}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
@@ -277,6 +342,15 @@ export function PackageTable({
                             })
                           }
                         />
+                        <Link
+                          href={`/bodega/etiqueta/${r.id}`}
+                          target="_blank"
+                          title={`Imprimir etiqueta de ${r.trackingCode}`}
+                          aria-label={`Imprimir etiqueta de ${r.trackingCode}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-input bg-card text-foreground transition-colors hover:bg-muted"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                        </Link>
                         {role === "ADMIN" ? (
                           <button
                             type="button"

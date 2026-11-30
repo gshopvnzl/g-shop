@@ -11,8 +11,10 @@ import { nationalIdCandidates } from "@/lib/national-id";
 import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
 import { packageEditSchema, packageSchema } from "@/lib/package-schema";
-import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit } from "@/lib/package-pricing";
+import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, resolvePackageQuote } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
+import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
+import { sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
 import { audit } from "@/services/audit.service";
 import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
@@ -326,6 +328,7 @@ export async function registerPackage(formData: FormData) {
       });
 
       revalidatePackageViews([result.pkg.orderId], client.id);
+      void notifyPackagesStatusEmails([result.pkg.id], p.initialStatus);
       return {
         packageId: result.pkg.id,
         trackingCode: result.pkg.trackingCode,
@@ -438,6 +441,7 @@ export async function bulkUpdatePackageStatus(input: { ids: string[]; status: Pa
       revalidatePath(`/bodega/clientes/${id}`);
       revalidatePath(`/admin/clients/${id}`);
     }
+    if (result.updated > 0) void notifyPackagesStatusEmails(ids, status);
     return { updated: result.updated, skipped: result.skipped };
   });
 }
@@ -723,6 +727,176 @@ export async function deletePackage(packageId: string) {
     for (const k of result.fileKeys) await removeFile(k);
     revalidatePackageViews([result.orderId], result.clientId);
     return { trackingCode: result.trackingCode };
+  });
+}
+
+// ───────────── Notificaciones automáticas por correo ─────────────
+
+async function notifyPackagesStatusEmails(packageIds: string[], status: PackageStatus) {
+  if (status !== "RECEIVED_AT_WAREHOUSE" && status !== "READY_FOR_PICKUP") return;
+  if (!process.env.RESEND_API_KEY?.trim() || packageIds.length === 0) return;
+  try {
+    const [settings, origins, pkgs] = await Promise.all([
+      getSettings(),
+      getAllOrigins(),
+      prisma.package.findMany({
+        where: { id: { in: packageIds } },
+        select: {
+          trackingCode: true,
+          origin: true,
+          photoUrl: true,
+          weightKg: true,
+          volumeAmount: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+          rateUnit: true,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
+          client: { select: { name: true, email: true } },
+        },
+      }),
+    ]);
+    for (const p of pkgs) {
+      if (!p.client.email) continue;
+      const originCfg = origins.find((o) => o.code === p.origin);
+      const quote = resolvePackageQuote(
+        {
+          origin: p.origin,
+          weightKg: p.weightKg?.toString(),
+          volumeAmount: p.volumeAmount?.toString(),
+          lengthCm: p.lengthCm?.toString(),
+          widthCm: p.widthCm?.toString(),
+          heightCm: p.heightCm?.toString(),
+          rateUnit: p.rateUnit,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg?.toString(),
+          rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+        },
+        origins,
+      );
+      await sendPackageStatusEmail({
+        to: p.client.email,
+        clientName: p.client.name,
+        businessName: settings.businessName,
+        trackingCode: p.trackingCode,
+        last4: lastFourTracking(p.trackingCode),
+        statusLabel: getPackageStatusLabel(status, p.origin, origins),
+        originLabel: originCfg?.label ?? p.origin,
+        amountFormatted: quote?.formattedTotal ?? null,
+        photoUrl: p.photoUrl,
+        isReadyForPickup: status === "READY_FOR_PICKUP",
+      });
+    }
+  } catch (err) {
+    console.error("[notifyPackagesStatusEmails]", err);
+  }
+}
+
+// ───────────── Control de pago en paquetes (ADMIN) ─────────────
+
+export async function updatePackagePaymentStatus(packageId: string, paymentStatus: "UNPAID" | "PAID") {
+  return safe(async () => {
+    const admin = await requireRole(["ADMIN"]);
+    const nextStatus = z.enum(["UNPAID", "PAID"]).parse(paymentStatus);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.findUniqueOrThrow({
+        where: { id: packageId },
+        select: {
+          id: true,
+          clientId: true,
+          orderId: true,
+          trackingCode: true,
+          origin: true,
+          weightKg: true,
+          volumeAmount: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+          rateUnit: true,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
+          paymentStatus: true,
+          client: { select: { name: true, email: true } },
+        },
+      });
+
+      await tx.package.update({
+        where: { id: pkg.id },
+        data: {
+          paymentStatus: nextStatus,
+          paidAt: nextStatus === "PAID" ? new Date() : null,
+          ...(nextStatus === "UNPAID" ? { paymentProofNote: null } : {}),
+        },
+      });
+
+      await audit(tx, {
+        actorId: admin.id,
+        action: "package.payment_updated",
+        entity: "Package",
+        entityId: pkg.id,
+        before: { paymentStatus: pkg.paymentStatus },
+        after: { paymentStatus: nextStatus },
+      });
+
+      return pkg;
+    });
+
+    revalidatePackageViews([result.orderId], result.clientId);
+
+    if (nextStatus === "PAID" && result.client.email && process.env.RESEND_API_KEY?.trim()) {
+      const [settings, origins] = await Promise.all([getSettings(), getAllOrigins()]);
+      const quote = resolvePackageQuote(
+        {
+          origin: result.origin,
+          weightKg: result.weightKg?.toString(),
+          volumeAmount: result.volumeAmount?.toString(),
+          lengthCm: result.lengthCm?.toString(),
+          widthCm: result.widthCm?.toString(),
+          heightCm: result.heightCm?.toString(),
+          rateUnit: result.rateUnit,
+          rateCurrency: result.rateCurrency,
+          ratePerKg: result.ratePerKg?.toString(),
+          rateExchangeToUsd: result.rateExchangeToUsd?.toString(),
+        },
+        origins,
+      );
+      void sendPackagePaymentApprovedEmail({
+        to: result.client.email,
+        clientName: result.client.name,
+        businessName: settings.businessName,
+        trackingCode: result.trackingCode,
+        last4: lastFourTracking(result.trackingCode),
+        amountFormatted: quote?.formattedTotal ?? null,
+      });
+    }
+
+    return { trackingCode: result.trackingCode, paymentStatus: nextStatus };
+  });
+}
+
+// ───────────── Avance masivo por Lote / Consolidado ─────────────
+
+export async function advanceLotStatus(input: { lotNumber: string; status: PackageStatus }) {
+  return safe(async () => {
+    await requireRole(WAREHOUSE_ROLES);
+    const lot = z.string().trim().min(1, "Selecciona un lote").max(60).parse(input.lotNumber);
+    const status = statusEnum.parse(input.status);
+
+    const pkgs = await prisma.package.findMany({
+      where: { lotNumber: { equals: lot, mode: "insensitive" }, status: { not: "DELIVERED" } },
+      select: { id: true },
+      take: 200,
+    });
+    if (pkgs.length === 0) {
+      throw new AppError("NOT_FOUND", `No hay paquetes activos en el lote ${lot}.`);
+    }
+    const res = await bulkUpdatePackageStatus({ ids: pkgs.map((p) => p.id), status });
+    if (!res.ok) throw new AppError("VALIDATION", res.error);
+    return { lotNumber: lot, updated: res.updated, skipped: res.skipped };
   });
 }
 

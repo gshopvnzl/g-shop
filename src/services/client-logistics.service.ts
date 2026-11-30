@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import type { PackageStatus, Prisma } from "@prisma/client";
+import type { PackagePaymentStatus } from "@/lib/constants";
 import type { PackagePieceItem, PackageRow } from "@/components/bodega/package-row";
 import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { formatPackageDims } from "@/lib/package-labels";
@@ -113,6 +114,10 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
     quotedUsd?: { toString(): string } | null;
+    paymentStatus?: string;
+    paymentProofUrl?: string | null;
+    paymentProofNote?: string | null;
+    paidAt?: Date | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -130,6 +135,10 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
         ratePerKg: true,
         rateExchangeToUsd: true,
         quotedUsd: true,
+        paymentStatus: true,
+        paymentProofUrl: true,
+        paymentProofNote: true,
+        paidAt: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -301,6 +310,10 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       ratePerKg: ratePerKgStr,
       rateExchangeToUsd: rateExStr,
       quote,
+      paymentStatus: (p.paymentStatus === "PAID" || p.paymentStatus === "PROOF_SENT" ? p.paymentStatus : "UNPAID") as PackagePaymentStatus,
+      paymentProofUrl: p.paymentProofUrl ?? null,
+      paymentProofNote: p.paymentProofNote ?? null,
+      paidAt: p.paidAt ? formatDate(p.paidAt) : null,
       estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
       estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
       receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,
