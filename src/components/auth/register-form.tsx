@@ -1,9 +1,11 @@
 "use client";
+import { useState } from "react";
 import { ActionForm } from "@/components/action-form";
-import { Field, Input } from "@/components/ui/input";
+import { Field, Input, Select } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { StateCityFields } from "@/components/auth/state-city-fields";
 import { registerClient } from "@/actions/register";
+import { CLIENT_REGION_COUNTRIES } from "@/lib/client-code";
 
 function SectionStep({ step, title }: { step: number; title: string }) {
   return (
@@ -17,6 +19,9 @@ function SectionStep({ step, title }: { step: number; title: string }) {
 }
 
 export function RegisterForm() {
+  const [country, setCountry] = useState<string>("Venezuela");
+  const isVenezuela = country === "Venezuela";
+
   return (
     <ActionForm action={registerClient} submitLabel="Crear mi cuenta" buttonClassName="h-12 w-full rounded-xl text-base font-bold">
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -30,7 +35,31 @@ export function RegisterForm() {
 
       <fieldset className="grid gap-4 border-t pt-5 sm:grid-cols-2">
         <SectionStep step={2} title="Dirección de residencia" />
-        <StateCityFields />
+        <Field
+          label="País / Región"
+          className="sm:col-span-2"
+          hint="Define el prefijo regional de tu Código de Cliente (ej. Venezuela → GS-VE-…, Colombia → GS-CO-…)."
+        >
+          <Select name="country" value={country} onChange={(e) => setCountry(e.target.value)} required>
+            {CLIENT_REGION_COUNTRIES.map((r) => (
+              <option key={r.code} value={r.country}>
+                {r.country} ({r.code})
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {isVenezuela ? (
+          <StateCityFields />
+        ) : (
+          <>
+            <Field label="Estado / Provincia">
+              <Input name="state" placeholder="Ej: Antioquia, Florida, Guangdong…" required maxLength={80} />
+            </Field>
+            <Field label="Ciudad">
+              <Input name="city" placeholder="Ej: Bogotá, Miami, Guangzhou…" required maxLength={80} />
+            </Field>
+          </>
+        )}
         <Field label="Dirección exacta" className="sm:col-span-2" hint="Calle, edificio o casa, y un punto de referencia.">
           <Input name="address" autoComplete="street-address" placeholder="Av. Principal, Edif. Sol, Apto 4B" required minLength={8} />
         </Field>

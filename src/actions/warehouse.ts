@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/dal";
 import { AppError, safe } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
-import { resolveClientCode } from "@/lib/client-code";
+import { clientProfileCodeMatch, resolveClientCode } from "@/lib/client-code";
 import { nationalIdCandidates } from "@/lib/national-id";
 import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
@@ -78,7 +78,7 @@ export async function searchClients(
   // resolveClientCode entiende "1042", "cli 1042" y también códigos con otro prefijo (p. ej. antiguos "GS-1042")
   const exactOr: Prisma.UserWhereInput[] = [
     { profile: { nationalId: { in: nationalIdCandidates(q) } } },
-    { profile: { clientCode: resolveClientCode(q, prefix) } },
+    { profile: clientProfileCodeMatch(q, prefix) },
   ];
 
   const exact = await prisma.user.findMany({ where: { ...base, OR: exactOr }, select: hitSelect, take: 5 });
@@ -144,7 +144,7 @@ export async function getClientOrderOptions(input: { clientId?: string; clientCo
   const client = await prisma.user.findFirst({
     where: {
       role: "CLIENT", deletedAt: null, isActive: true,
-      ...(parsed.data.clientId ? { id: parsed.data.clientId } : { profile: { clientCode: resolveClientCode(parsed.data.clientCode ?? "", prefix) } }),
+      ...(parsed.data.clientId ? { id: parsed.data.clientId } : { profile: clientProfileCodeMatch(parsed.data.clientCode ?? "", prefix) }),
     },
     select: { id: true, name: true },
   });
@@ -191,7 +191,7 @@ export async function registerPackage(formData: FormData) {
     const client = await prisma.user.findFirst({
       where: {
         role: "CLIENT", deletedAt: null, isActive: true,
-        ...(p.clientId ? { id: p.clientId } : { profile: { clientCode: resolveClientCode(p.clientCode ?? "", prefix) } }),
+        ...(p.clientId ? { id: p.clientId } : { profile: clientProfileCodeMatch(p.clientCode ?? "", prefix) }),
       },
       select: { id: true, name: true, profile: { select: { clientCode: true } } },
     });
@@ -285,10 +285,11 @@ export async function reassignPackage(packageId: string, formData: FormData) {
     const code = resolveClientCode(raw, prefix);
 
     const target = await prisma.user.findFirst({
-      where: { role: "CLIENT", deletedAt: null, isActive: true, profile: { clientCode: code } },
-      select: { id: true, name: true },
+      where: { role: "CLIENT", deletedAt: null, isActive: true, profile: clientProfileCodeMatch(raw, prefix) },
+      select: { id: true, name: true, profile: { select: { clientCode: true } } },
     });
     if (!target) throw new AppError("NOT_FOUND", `No existe un cliente activo con el código ${code}.`);
+    const targetCode = target.profile?.clientCode ?? code;
 
     let previous = null as { clientId: string; orderId: string | null } | null; // (cast: se asigna dentro de la transacción)
     try {
@@ -301,12 +302,12 @@ export async function reassignPackage(packageId: string, formData: FormData) {
           data: {
             clientId: target.id,
             orderId: null, // la orden era del cliente anterior: se desvincula
-            history: { create: { fromStatus: pkg.status, toStatus: pkg.status, changedById: admin.id, note: `Reasignado al cliente ${code}` } },
+            history: { create: { fromStatus: pkg.status, toStatus: pkg.status, changedById: admin.id, note: `Reasignado al cliente ${targetCode}` } },
           },
         });
         await audit(tx, {
           actorId: admin.id, action: "package.reassigned", entity: "Package", entityId: packageId,
-          before: { clientId: pkg.clientId }, after: { clientId: target.id, clientCode: code },
+          before: { clientId: pkg.clientId }, after: { clientId: target.id, clientCode: targetCode },
         });
       });
     } catch (e) {

@@ -16,6 +16,7 @@ export const registerSchema = z
       .transform((v) => v.replace(/\D/g, ""))
       .pipe(z.string().min(10, "Teléfono inválido (con código de área)").max(15, "Teléfono inválido")),
     address: reqStr("La dirección exacta"),
+    country: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : "Venezuela"), z.string().max(60)),
     state: reqStr("El estado"),
     city: reqStr("La ciudad"),
     password: z.string({ required_error: "La contraseña es obligatoria" }).min(8, "Mínimo 8 caracteres").max(100),

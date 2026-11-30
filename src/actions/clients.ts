@@ -59,7 +59,7 @@ export async function createClient(formData: FormData) {
     const { user, profile } = toData(parsed);
     try {
       const created = await prisma.$transaction(async (tx) => {
-        const { clientNumber, clientCode } = await nextClientCode(tx);
+        const { clientNumber, clientCode } = await nextClientCode(tx, parsed.country);
         const c = await tx.user.create({
           data: { ...user, role: "CLIENT", profile: { create: { ...profile, clientNumber, clientCode } } },
         });
@@ -90,7 +90,7 @@ export async function updateClient(clientId: string, formData: FormData) {
           await tx.user.update({ where: { id: clientId }, data: { ...user, profile: { update: profile } } });
         } else {
           // Cliente antiguo sin perfil: se le asigna código ahora
-          const { clientNumber, clientCode } = await nextClientCode(tx);
+          const { clientNumber, clientCode } = await nextClientCode(tx, parsed.country);
           await tx.user.update({ where: { id: clientId }, data: { ...user, profile: { create: { ...profile, clientNumber, clientCode } } } });
         }
         await audit(tx, { actorId: admin.id, action: "client.updated", entity: "User", entityId: clientId });

@@ -40,7 +40,21 @@ export function ClientFields({ client }: { client?: ClientData }) {
         <Field label="Complemento" className="sm:col-span-2"><Input name="addressLine2" defaultValue={p?.addressLine2 ?? ""} /></Field>
         <Field label="Ciudad"><Input name="city" defaultValue={p?.city ?? ""} /></Field>
         <Field label="Estado / Provincia"><Input name="state" defaultValue={p?.state ?? ""} /></Field>
-        <Field label="País"><Input name="country" defaultValue={p?.country ?? ""} /></Field>
+        <Field
+          label="País / Región"
+          hint={!p?.clientCode ? "Asigna código regional automático: Venezuela (VE), Colombia (CO), Estados Unidos (US), China (CN)…" : undefined}
+        >
+          <Input name="country" list="client-region-countries" defaultValue={p?.country ?? "Venezuela"} placeholder="Venezuela, Colombia, Estados Unidos, China…" />
+          <datalist id="client-region-countries">
+            <option value="Venezuela" />
+            <option value="Colombia" />
+            <option value="Estados Unidos" />
+            <option value="China" />
+            <option value="Panamá" />
+            <option value="España" />
+            <option value="México" />
+          </datalist>
+        </Field>
         <Field label="Código postal"><Input name="postalCode" defaultValue={p?.postalCode ?? ""} /></Field>
         <Field label="Indicaciones de entrega" className="sm:col-span-2"><Textarea name="deliveryNotes" defaultValue={p?.deliveryNotes ?? ""} /></Field>
       </fieldset>

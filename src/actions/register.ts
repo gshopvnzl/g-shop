@@ -20,7 +20,7 @@ export async function registerClient(formData: FormData) {
 
     try {
       const user = await prisma.$transaction(async (tx) => {
-        const { clientNumber, clientCode } = await nextClientCode(tx);
+        const { clientNumber, clientCode } = await nextClientCode(tx, d.country);
         const created = await tx.user.create({
           data: {
             firstName: d.firstName,
@@ -38,7 +38,7 @@ export async function registerClient(formData: FormData) {
                 addressLine1: d.address,
                 state: d.state,
                 city: d.city,
-                country: "Venezuela",
+                country: d.country,
                 whatsapp: d.phone,
               },
             },

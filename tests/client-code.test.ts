@@ -1,14 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { parseClientCode } from "@/lib/client-code";
+import { parseClientCode, parseClientNumberOnly, regionCodeForCountry } from "@/lib/client-code";
 import { isValidNationalId, nationalIdCandidates, normalizeNationalId } from "@/lib/national-id";
 
-describe("parseClientCode", () => {
-  it("acepta varias formas de escribir el código", () => {
+describe("parseClientCode y códigos regionales", () => {
+  it("acepta varias formas de escribir el código clásico y regional", () => {
     expect(parseClientCode("GS-1042", "GS")).toBe("GS-1042");
     expect(parseClientCode("gs 1042", "GS")).toBe("GS-1042");
     expect(parseClientCode("gs1042", "GS")).toBe("GS-1042");
     expect(parseClientCode("1042", "GS")).toBe("GS-1042");
     expect(parseClientCode("1042")).toBe("GS-1042"); // prefijo por defecto
+    expect(parseClientCode("GS-CO-1042", "GS")).toBe("GS-CO-1042");
+    expect(parseClientCode("gs ve 1042", "GS")).toBe("GS-VE-1042");
+    expect(parseClientCode("GS-US-1042", "GS")).toBe("GS-US-1042");
+    expect(parseClientCode("GS-CN-1042", "GS")).toBe("GS-CN-1042");
+    expect(parseClientNumberOnly("1042")).toBe(1042);
+    expect(parseClientNumberOnly("12345678")).toBeNull();
+  });
+  it("genera prefijos regionales por país", () => {
+    expect(regionCodeForCountry("Venezuela")).toBe("VE");
+    expect(regionCodeForCountry("Colombia")).toBe("CO");
+    expect(regionCodeForCountry("Estados Unidos")).toBe("US");
+    expect(regionCodeForCountry("USA")).toBe("US");
+    expect(regionCodeForCountry("China")).toBe("CN");
+    expect(regionCodeForCountry("Panamá")).toBe("PA");
+    expect(regionCodeForCountry("")).toBeNull();
   });
   it("no confunde una cédula (7+ dígitos) con un código", () => {
     expect(parseClientCode("12345678")).toBeNull();
