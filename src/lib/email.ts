@@ -1,5 +1,9 @@
-// Servicio de correos automáticos sin dependencias externas (usa Resend HTTP API vía fetch).
-// Si RESEND_API_KEY no está configurado en el entorno, se omite limpiamente sin bloquear ninguna operación.
+import nodemailer, { type Transporter } from "nodemailer";
+
+// Servicio de correos automáticos:
+// 1. Si GMAIL_USER y GMAIL_APP_PASSWORD están configurados, envía directo vía Gmail SMTP (gratis, sin dominio).
+// 2. Si no, y RESEND_API_KEY está configurado, usa Resend HTTP API.
+// 3. Si ninguno está configurado, se omite limpiamente sin bloquear ninguna operación.
 
 function escapeHtml(s: string): string {
   return s
@@ -14,9 +18,47 @@ function appBaseUrl(): string {
   return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000").replace(/\/$/, "");
 }
 
+let cachedGmailTransport: Transporter | null = null;
+let cachedGmailKey = "";
+
+function getGmailTransport() {
+  const user = process.env.GMAIL_USER?.trim();
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
+  if (!user || !pass) return null;
+  const key = `${user}:${pass}`;
+  if (cachedGmailTransport && cachedGmailKey === key) return { transporter: cachedGmailTransport, user };
+  cachedGmailTransport = nodemailer.createTransport({
+    service: "gmail",
+    auth: { user, pass },
+  });
+  cachedGmailKey = key;
+  return { transporter: cachedGmailTransport, user };
+}
+
 async function sendEmail(input: { to: string; subject: string; html: string }) {
+  if (!input.to || !input.to.includes("@")) return { sent: false as const };
+
+  // Prioridad 1: Gmail SMTP (no requiere dominio propio)
+  const gmail = getGmailTransport();
+  if (gmail) {
+    const from = process.env.EMAIL_FROM?.trim() || `GShop <${gmail.user}>`;
+    try {
+      await gmail.transporter.sendMail({
+        from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+      });
+      return { sent: true as const };
+    } catch (err) {
+      console.error("[email:gmail]", err);
+      return { sent: false as const };
+    }
+  }
+
+  // Prioridad 2: Resend HTTP API (requiere dominio verificado para enviar a clientes)
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey || !input.to || !input.to.includes("@")) return { sent: false as const };
+  if (!apiKey) return { sent: false as const };
   const from = process.env.EMAIL_FROM?.trim() || "Notificaciones <onboarding@resend.dev>";
 
   try {
@@ -34,12 +76,12 @@ async function sendEmail(input: { to: string; subject: string; html: string }) {
       }),
     });
     if (!res.ok) {
-      console.error("[email]", res.status, await res.text().catch(() => ""));
+      console.error("[email:resend]", res.status, await res.text().catch(() => ""));
       return { sent: false as const };
     }
     return { sent: true as const };
   } catch (err) {
-    console.error("[email]", err);
+    console.error("[email:resend]", err);
     return { sent: false as const };
   }
 }
