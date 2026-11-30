@@ -17,17 +17,27 @@ export function PackageEditButton({
   row,
   origins = DEFAULT_ORIGINS,
   onSaved,
+  compact = false,
 }: {
   row: PackageRow;
   origins?: OriginOption[];
   onSaved?: (trackingCode: string) => void;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState<PackageOrigin>(row.origin);
 
   return (
     <>
-      <button type="button" onClick={() => { setOrigin(row.origin); setOpen(true); }} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-sm font-medium hover:bg-muted">
+      <button
+        type="button"
+        onClick={() => { setOrigin(row.origin); setOpen(true); }}
+        className={
+          compact
+            ? "inline-flex h-8 items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-xs font-medium hover:bg-muted"
+            : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-sm font-medium hover:bg-muted"
+        }
+      >
         <Pencil className="h-3.5 w-3.5" /> Editar
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={`Editar paquete ${row.trackingCode}`} description={`${row.clientCode} · ${row.clientName} · Estado: ${getPackageStatusLabel(row.status, origin)}`}>

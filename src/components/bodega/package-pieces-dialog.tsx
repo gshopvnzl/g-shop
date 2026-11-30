@@ -14,9 +14,11 @@ type UploadedImg = { url: string; fileKey: string };
 export function PackagePiecesButton({
   row,
   onChanged,
+  compact = false,
 }: {
   row: PackageRow;
   onChanged?: (message: string) => void;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -171,12 +173,17 @@ export function PackagePiecesButton({
           setOkBanner(null);
           setOpen(true);
         }}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-accent/60 px-3 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
+        title="Subir paquetes adicionales y fotos"
+        className={
+          compact
+            ? "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-brand/40 bg-accent/60 px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent"
+            : "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-accent/60 px-3 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
+        }
       >
         <PackagePlus className="h-3.5 w-3.5 text-brand-strong" />
-        <span>Subir paquete</span>
+        <span>{compact ? "Subir" : "Subir paquete"}</span>
         {pieces.length > 0 ? (
-          <span className="rounded-full bg-primary px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none text-primary-foreground">
+          <span className="rounded-full bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-primary-foreground">
             {pieces.length}
           </span>
         ) : null}

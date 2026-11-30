@@ -117,26 +117,24 @@ export function PackageTable({
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
-              <th className="w-10 px-3.5 py-3.5">
+              <th className="w-9 px-3 py-3">
                 <input type="checkbox" aria-label="Seleccionar todos" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Guía</th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Cliente</th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Origen y envío</th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Peso / medidas</th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Recibido</th>
-              <th className="whitespace-nowrap px-3.5 py-3.5 font-semibold">Estado</th>
-              <th className="px-3.5 py-3.5" />
+              <th className="px-3 py-3 font-semibold">Guía y paquete</th>
+              <th className="whitespace-nowrap px-3 py-3 font-semibold">Cliente</th>
+              <th className="whitespace-nowrap px-3 py-3 font-semibold">Origen / peso</th>
+              <th className="whitespace-nowrap px-3 py-3 font-semibold">Estado</th>
+              <th className="w-[235px] px-3 py-3 text-right font-semibold">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.length === 0 ? <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">No hay paquetes con estos filtros.</td></tr> : null}
+            {rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">No hay paquetes con estos filtros.</td></tr> : null}
             {rows.map((r) => {
               const next = allowedNextStatuses(role, r.status);
               return (
                 <tr key={r.id} className="align-top hover:bg-muted/40">
                   <td className="px-3 py-3"><input type="checkbox" aria-label={`Seleccionar ${r.trackingCode}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
-                  <td className="px-3.5 py-3.5">
+                  <td className="px-3 py-3">
                     <div className="flex items-start gap-2.5">
                       {r.photoUrl || r.pieces[0]?.images[0]?.url ? (
                         <a
@@ -161,7 +159,7 @@ export function PackageTable({
                       ) : null}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs">{r.trackingCode}</span>
+                          <span className="font-mono text-xs font-medium break-all">{r.trackingCode}</span>
                           <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-foreground">
                             …{lastFourTracking(r.trackingCode)}
                           </span>
@@ -195,123 +193,150 @@ export function PackageTable({
                       </div>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3.5 py-3.5"><span className="font-mono text-xs">{r.clientCode}</span><br />{r.clientName}</td>
-                  <td className="whitespace-nowrap px-3.5 py-3.5">
-                    <OriginBadge origin={r.origin} origins={origins} />
-                    <span className="mt-1 block">{SHIPMENT_LABEL[r.shipmentType]}</span>
-                    {r.estimatedArrival ? <span className="block text-xs text-muted-foreground">Est. {r.estimatedArrival}</span> : null}
-                  </td>
-                  <td className="whitespace-nowrap px-3.5 py-3.5">
-                    {r.weightKg || r.quote ? (
-                      <>
-                        {r.weightKg ? <span>{r.weightKg} kg</span> : null}
-                        {r.quote && r.quote.rateUnit !== "KG" ? (
-                          <span className="block font-mono text-xs text-foreground">
-                            {r.quote.quantity} {r.quote.unitLabel}
-                          </span>
-                        ) : null}
-                        <span className="block text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "sin medidas"}</span>
-                        {r.quote ? (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
-                            ${r.quote.totalUsd}
-                            {r.quote.rateCurrency === "EUR" ? ` (€${r.quote.sourceTotal})` : ""}
-                            {r.quote.isPreferential ? (
-                              <span title={`Tarifa preferencial: ${r.quote.sign}${r.quote.ratePerUnit}/${r.quote.unitLabel}`} className="rounded bg-amber-200 px-1 font-sans text-[9px] font-bold text-amber-950">
-                                PREF
-                              </span>
-                            ) : null}
-                          </span>
-                        ) : null}
-                      </>
+                  <td className="px-3 py-3">
+                    <span className="inline-block whitespace-nowrap font-mono text-xs font-semibold text-foreground">{r.clientCode}</span>
+                    {role === "ADMIN" ? (
+                      <Link href={`/admin/clients/${r.clientId}`} className="block text-sm font-medium hover:text-brand-strong hover:underline">
+                        {r.clientName}
+                      </Link>
                     ) : (
-                      <span className="text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "Sin peso / vol."}</span>
+                      <span className="block text-sm">{r.clientName}</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3.5 py-3.5">{r.receivedAt ?? <span className="text-xs text-muted-foreground">Aún no llega</span>}</td>
-                  <td className="whitespace-nowrap px-3.5 py-3.5"><PackageStatusBadge status={r.status} origin={r.origin} /></td>
-                  <td className="px-3.5 py-3.5">
-                    <div className="flex items-center justify-end gap-2">
-                      {r.status === "PRE_ALERT" ? (
-                        <PackageReceiveButton
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <div className="space-y-1">
+                      <OriginBadge origin={r.origin} origins={origins} />
+                      <div className="text-xs text-foreground">
+                        <span>{SHIPMENT_LABEL[r.shipmentType]}</span>
+                        {r.weightKg ? <span> · <strong>{r.weightKg} kg</strong></span> : null}
+                        {r.quote && r.quote.rateUnit !== "KG" ? (
+                          <span className="font-mono"> · {r.quote.quantity} {r.quote.unitLabel}</span>
+                        ) : null}
+                      </div>
+                      {r.dims ? <span className="block text-[11px] text-muted-foreground">{r.dims} cm</span> : null}
+                      {r.quote ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                          ${r.quote.totalUsd}
+                          {r.quote.rateCurrency === "EUR" ? ` (€${r.quote.sourceTotal})` : ""}
+                          {r.quote.isPreferential ? (
+                            <span title={`Tarifa preferencial: ${r.quote.sign}${r.quote.ratePerUnit}/${r.quote.unitLabel}`} className="rounded bg-amber-200 px-1 font-sans text-[9px] font-bold text-amber-950">
+                              PREF
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : !r.weightKg ? (
+                        <span className="block text-[11px] text-muted-foreground">Sin peso / vol.</span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <div className="space-y-1">
+                      <PackageStatusBadge status={r.status} origin={r.origin} />
+                      <span className="block text-xs text-muted-foreground">
+                        {r.receivedAt ? `Recibido: ${r.receivedAt}` : "Aún no llega"}
+                      </span>
+                      {r.estimatedArrival ? (
+                        <span className="block text-[11px] text-muted-foreground">Est. {r.estimatedArrival}</span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="w-[235px] px-3 py-3">
+                    <div className="flex flex-col items-end gap-1.5">
+                      {/* Fila 1: botones de acción compactos sin desbordar */}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {r.status === "PRE_ALERT" ? (
+                          <PackageReceiveButton
+                            compact
+                            row={r}
+                            origins={origins}
+                            onReceived={(code) =>
+                              setToast({
+                                title: "Paquete recibido en bodega",
+                                description: `La pre-alerta ${code} pasó a «${getPackageStatusLabel("RECEIVED_AT_WAREHOUSE", r.origin, origins)}».`,
+                              })
+                            }
+                          />
+                        ) : null}
+                        <PackageEditButton
+                          compact
                           row={r}
                           origins={origins}
-                          onReceived={(code) =>
+                          onSaved={(code) =>
                             setToast({
-                              title: "Paquete recibido en bodega",
-                              description: `La pre-alerta ${code} pasó a «${getPackageStatusLabel("RECEIVED_AT_WAREHOUSE", r.origin, origins)}».`,
+                              title: "Cambios guardados",
+                              description: `Se actualizaron los datos del paquete ${code}.`,
                             })
                           }
                         />
-                      ) : null}
-                      <PackageEditButton
-                        row={r}
-                        origins={origins}
-                        onSaved={(code) =>
-                          setToast({
-                            title: "Cambios guardados",
-                            description: `Se actualizaron los datos del paquete ${code}.`,
-                          })
-                        }
-                      />
-                      <PackagePiecesButton
-                        row={r}
-                        onChanged={(description) =>
-                          setToast({
-                            title: "Paquetes actualizados",
-                            description,
-                          })
-                        }
-                      />
+                        <PackagePiecesButton
+                          compact
+                          row={r}
+                          onChanged={(description) =>
+                            setToast({
+                              title: "Paquetes actualizados",
+                              description,
+                            })
+                          }
+                        />
+                        {role === "ADMIN" ? (
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => handleDelete(r.id, r.trackingCode)}
+                            title={`Eliminar paquete ${r.trackingCode}`}
+                            aria-label={`Eliminar paquete ${r.trackingCode}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-destructive/30 bg-card text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {/* Fila 2: selector de estado alineado */}
                       {next.length > 0 ? (
                         <Select
                           aria-label={`Cambiar estado de ${r.trackingCode}`}
-                          className="h-9 w-auto min-w-[14.5rem] shrink-0 py-1 pl-3 pr-9 text-sm leading-5"
+                          className="h-8 w-full min-w-[12.5rem] py-0.5 pl-2.5 pr-8 text-xs leading-5"
                           value=""
                           disabled={pending}
                           onChange={(e) => e.target.value && apply([r.id], e.target.value as PackageStatus)}
                         >
-                          <option value="">Mover a…</option>
+                          <option value="">Mover estado a…</option>
                           {next.map((s) => <option key={s} value={s}>{getPackageStatusLabel(s, r.origin)}</option>)}
                         </Select>
                       ) : null}
-                      {canReassign ? (
-                        <details className="text-xs">
-                          <summary className="cursor-pointer text-muted-foreground">Reasignar</summary>
-                          <div className="mt-2 w-64">
-                            <ActionForm
-                              action={reassignPackage.bind(null, r.id)}
-                              submitLabel="Mover"
-                              buttonVariant="outline"
-                              buttonClassName="h-9 text-sm"
-                              onSuccess={() =>
-                                setToast({
-                                  title: "Paquete reasignado",
-                                  description: `El paquete ${r.trackingCode} fue movido al nuevo cliente.`,
-                                })
-                              }
-                            >
-                              <Input name="clientCode" placeholder="Código del cliente" className="h-9 text-sm" required />
-                              {r.orderId ? <p className="text-xs text-muted-foreground">Se desvinculará de la orden #{r.orderNumber}.</p> : null}
-                            </ActionForm>
-                          </div>
-                        </details>
-                      ) : null}
-                      {r.notifyUrl && r.status === "READY_FOR_PICKUP" ? (
-                        <a href={r.notifyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-emerald-700 underline">
-                          <MessageCircle className="h-3.5 w-3.5" /> Avisar
-                        </a>
-                      ) : null}
-                      {role === "ADMIN" ? (
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => handleDelete(r.id, r.trackingCode)}
-                          title={`Eliminar paquete ${r.trackingCode}`}
-                          aria-label={`Eliminar paquete ${r.trackingCode}`}
-                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Eliminar
-                        </button>
+
+                      {/* Fila 3: opciones secundarias discretas */}
+                      {canReassign || (r.notifyUrl && r.status === "READY_FOR_PICKUP") ? (
+                        <div className="flex flex-wrap items-center justify-end gap-3 text-xs">
+                          {r.notifyUrl && r.status === "READY_FOR_PICKUP" ? (
+                            <a href={r.notifyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline">
+                              <MessageCircle className="h-3.5 w-3.5" /> Avisar retiro
+                            </a>
+                          ) : null}
+                          {canReassign ? (
+                            <details className="text-right">
+                              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Reasignar</summary>
+                              <div className="mt-1.5 w-52 text-left">
+                                <ActionForm
+                                  action={reassignPackage.bind(null, r.id)}
+                                  submitLabel="Mover"
+                                  buttonVariant="outline"
+                                  buttonClassName="h-8 text-xs"
+                                  onSuccess={() =>
+                                    setToast({
+                                      title: "Paquete reasignado",
+                                      description: `El paquete ${r.trackingCode} fue movido al nuevo cliente.`,
+                                    })
+                                  }
+                                >
+                                  <Input name="clientCode" placeholder="Código del cliente" className="h-8 text-xs" required />
+                                  {r.orderId ? <p className="text-[11px] text-muted-foreground">Se desvinculará de la orden #{r.orderNumber}.</p> : null}
+                                </ActionForm>
+                              </div>
+                            </details>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   </td>

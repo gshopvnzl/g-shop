@@ -17,10 +17,12 @@ export function PackageReceiveButton({
   row,
   origins = DEFAULT_ORIGINS,
   onReceived,
+  compact = false,
 }: {
   row: PackageRow;
   origins?: OriginOption[];
   onReceived?: (trackingCode: string) => void;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState<PackageOrigin>(row.origin);
@@ -33,10 +35,14 @@ export function PackageReceiveButton({
           setOrigin(row.origin);
           setOpen(true);
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground shadow-sm transition hover:brightness-105"
+        className={
+          compact
+            ? "inline-flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-brand-foreground shadow-sm transition hover:brightness-105"
+            : "inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground shadow-sm transition hover:brightness-105"
+        }
         title="Registrar llegada a bodega con peso y medidas finales"
       >
-        <PackageCheck className="h-4 w-4" /> Recibir
+        <PackageCheck className="h-3.5 w-3.5" /> Recibir
       </button>
 
       <Modal
