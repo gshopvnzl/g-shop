@@ -310,6 +310,8 @@ export async function submitPackagePaymentProof(input: {
 
     revalidatePath("/portal");
     revalidatePath("/portal/paquetes/[packageId]", "page");
+    revalidatePath("/admin");
+    revalidatePath("/admin/payments");
     revalidatePath("/admin/packages");
     revalidatePath("/admin/clients");
     revalidatePath(`/admin/clients/${me.id}`);

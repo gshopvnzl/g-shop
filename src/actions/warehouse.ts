@@ -110,6 +110,7 @@ function revalidatePackageViews(orderIds: (string | null | undefined)[] = [], cl
   revalidatePath("/portal/paquetes/[packageId]", "page");
   revalidatePath("/o/[token]", "page"); // seguimiento público de órdenes (cualquier token)
   revalidatePath("/admin");
+  revalidatePath("/admin/payments");
   revalidatePath("/admin/packages");
   revalidatePath("/admin/clients");
   revalidatePath("/bodega");

@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { STATUS_ORDER } from "@/lib/constants";
 import { formatPackageDims } from "@/lib/package-labels";
+import { resolvePackageQuote } from "@/lib/package-pricing";
+import { getAllOrigins } from "@/services/origins.service";
 
 const ACTIVE = ["QUOTED", "APPROVED", "PURCHASED", "IN_TRANSIT"] as const;
 const WITH_BALANCE = ["APPROVED", "PURCHASED", "IN_TRANSIT", "DELIVERED"] as const;
@@ -11,7 +13,7 @@ export async function getDashboardData() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [activeCount, byStatus, billed, monthPayments, pending, recent, toVerify, quotesResponded, preAlertsCount, recentPreAlerts] = await Promise.all([
+  const [activeCount, byStatus, billed, monthPayments, pending, recent, toVerify, quotesResponded, preAlertsCount, recentPreAlerts, allOrigins] = await Promise.all([
     prisma.order.count({ where: { status: { in: [...ACTIVE] } } }),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.order.groupBy({
@@ -55,7 +57,85 @@ export async function getDashboardData() {
         client: { select: { id: true, name: true, profile: { select: { clientCode: true } } } },
       },
     }),
+    getAllOrigins(),
   ]);
+
+  // Pagos de paquetes enviados desde el Portal pendientes por confirmar (fallback seguro si aún no corre v15)
+  let packageProofsCount = 0;
+  let recentPackageProofs: {
+    id: string;
+    trackingCode: string;
+    origin: string;
+    paymentProofUrl: string | null;
+    paymentProofNote: string | null;
+    paymentSubmittedAt: Date | null;
+    amountFormatted: string | null;
+    clientId: string;
+    clientName: string;
+    clientCode: string;
+  }[] = [];
+
+  try {
+    const [proofCount, proofRows] = await Promise.all([
+      prisma.package.count({ where: { paymentStatus: "PROOF_SENT" } }),
+      prisma.package.findMany({
+        where: { paymentStatus: "PROOF_SENT" },
+        orderBy: [{ paymentSubmittedAt: "desc" }, { updatedAt: "desc" }],
+        take: 8,
+        select: {
+          id: true,
+          trackingCode: true,
+          origin: true,
+          weightKg: true,
+          volumeAmount: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+          rateUnit: true,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
+          paymentProofUrl: true,
+          paymentProofNote: true,
+          paymentSubmittedAt: true,
+          client: { select: { id: true, name: true, profile: { select: { clientCode: true } } } },
+        },
+      }),
+    ]);
+    packageProofsCount = proofCount;
+    recentPackageProofs = proofRows.map((p) => {
+      const quote = resolvePackageQuote(
+        {
+          origin: p.origin,
+          weightKg: p.weightKg?.toString(),
+          volumeAmount: p.volumeAmount?.toString(),
+          lengthCm: p.lengthCm?.toString(),
+          widthCm: p.widthCm?.toString(),
+          heightCm: p.heightCm?.toString(),
+          rateUnit: p.rateUnit,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg?.toString(),
+          rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+        },
+        allOrigins,
+      );
+      return {
+        id: p.id,
+        trackingCode: p.trackingCode,
+        origin: p.origin,
+        paymentProofUrl: p.paymentProofUrl,
+        paymentProofNote: p.paymentProofNote,
+        paymentSubmittedAt: p.paymentSubmittedAt,
+        amountFormatted: quote?.formattedTotal ?? null,
+        clientId: p.client.id,
+        clientName: p.client.name,
+        clientCode: p.client.profile?.clientCode ?? "—",
+      };
+    });
+  } catch {
+    packageProofsCount = 0;
+    recentPackageProofs = [];
+  }
 
   const collectedMap = new Map<string, number>();
   for (const p of monthPayments) {
@@ -79,6 +159,8 @@ export async function getDashboardData() {
       total: o.total.toString(), clientName: o.client.name,
     })),
     toVerify,
+    packageProofsCount,
+    recentPackageProofs,
     quotesResponded,
     preAlertsCount,
     recentPreAlerts: recentPreAlerts.map((p) => ({

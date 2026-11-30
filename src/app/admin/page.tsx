@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  FileText,
   MessageSquareReply,
   PackageCheck,
   Plus,
@@ -11,13 +12,16 @@ import {
   UserPlus,
   Wallet,
 } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/orders/status-badge";
+import { updatePackagePaymentStatus } from "@/actions/warehouse";
 import { getDashboardData, type MoneyByCurrency } from "@/services/dashboard.service";
+import { lastFourTracking } from "@/lib/package-labels";
 import { SHIPMENT_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from "@/lib/constants";
 import { cn, formatDate, formatMoney } from "@/lib/utils";
 
@@ -214,9 +218,9 @@ export default async function DashboardPage() {
               icon={MessageSquareReply}
             />
             <AttentionItem
-              href="/admin/payments"
-              count={d.toVerify}
-              label="pago(s) por verificar"
+              href="/admin/payments?status=PENDING"
+              count={d.toVerify + d.packageProofsCount}
+              label="pago(s) pendiente(s) por confirmar"
               icon={Wallet}
             />
             <AttentionItem
@@ -228,6 +232,68 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {d.recentPackageProofs.length > 0 ? (
+        <Card className="mt-6 border-amber-300/80 bg-amber-50/30 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-white">
+                <Wallet className="h-4 w-4" />
+              </span>
+              Pagos del portal pendientes por confirmar ({d.packageProofsCount})
+            </CardTitle>
+            <Link href="/admin/payments?status=PENDING" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-strong hover:underline">
+              Ir a Pagos <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-amber-200/70">
+              {d.recentPackageProofs.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/admin/clients/${p.clientId}`} className="font-semibold hover:text-brand-strong hover:underline">
+                        {p.clientName}
+                      </Link>
+                      <span className="font-mono text-xs text-muted-foreground">{p.clientCode}</span>
+                      <OriginBadge origin={p.origin} />
+                      <Badge className="border-amber-300 bg-amber-100 text-amber-900">Pendiente por confirmar</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Guía <span className="font-mono font-semibold text-foreground">{p.trackingCode}</span> (…{lastFourTracking(p.trackingCode)})
+                      {p.amountFormatted ? <> · <strong className="font-mono text-emerald-800">{p.amountFormatted}</strong></> : null}
+                      {p.paymentProofNote ? <> · Ref: {p.paymentProofNote}</> : null}
+                      {p.paymentSubmittedAt ? <> · {formatDate(p.paymentSubmittedAt, true)}</> : null}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {p.paymentProofUrl ? (
+                      <a
+                        href={p.paymentProofUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-xs font-medium hover:bg-muted"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Comprobante
+                      </a>
+                    ) : null}
+                    <ActionButton action={updatePackagePaymentStatus.bind(null, p.id, "PAID")}>
+                      Confirmar
+                    </ActionButton>
+                    <ActionButton
+                      action={updatePackagePaymentStatus.bind(null, p.id, "UNPAID")}
+                      variant="ghost"
+                      className="text-destructive"
+                    >
+                      Rechazar
+                    </ActionButton>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card data-tour="dash-prealerts">
