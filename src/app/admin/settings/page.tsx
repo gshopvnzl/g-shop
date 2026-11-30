@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { LogoSettingsCard } from "@/components/brand/logo-settings-card";
+import { EmailSettingsCard } from "@/components/settings/email-settings-card";
 import { WarehouseTariffCard } from "@/components/settings/warehouse-tariff-card";
+import { getEmailConfigStatus } from "@/lib/email";
 import { getSettings } from "@/services/settings.service";
 import { getAllOrigins } from "@/services/origins.service";
 import {
@@ -40,6 +42,7 @@ export default async function SettingsPage() {
   ]);
   const activeOrigins = origins.filter((o) => o.isActive);
   const tplByStatus = new Map(templates.map((t) => [t.status, t.body]));
+  const emailStatus = getEmailConfigStatus();
 
   return (
     <>
@@ -50,6 +53,8 @@ export default async function SettingsPage() {
           logoUrl={settings.logoUrl}
           logoDarkUrl={settings.logoDarkUrl}
         />
+
+        <EmailSettingsCard status={emailStatus} defaultEmail={emailStatus.sender ?? ""} />
 
         <WarehouseTariffCard origins={origins} />
 

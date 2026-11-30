@@ -18,10 +18,28 @@ function appBaseUrl(): string {
   return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000").replace(/\/$/, "");
 }
 
+export function getEmailConfigStatus(): {
+  configured: boolean;
+  provider: "GMAIL" | "RESEND" | "NONE";
+  sender: string | null;
+} {
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
+  if (gmailUser && gmailPass) {
+    return { configured: true, provider: "GMAIL", sender: gmailUser };
+  }
+  if (process.env.RESEND_API_KEY?.trim()) {
+    return {
+      configured: true,
+      provider: "RESEND",
+      sender: process.env.EMAIL_FROM?.trim() || "onboarding@resend.dev",
+    };
+  }
+  return { configured: false, provider: "NONE", sender: null };
+}
+
 export function isEmailConfigured(): boolean {
-  const hasGmail = !!(process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim());
-  const hasResend = !!process.env.RESEND_API_KEY?.trim();
-  return hasGmail || hasResend;
+  return getEmailConfigStatus().configured;
 }
 
 let cachedGmailTransport: Transporter | null = null;
@@ -34,37 +52,55 @@ function getGmailTransport() {
   const key = `${user}:${pass}`;
   if (cachedGmailTransport && cachedGmailKey === key) return { transporter: cachedGmailTransport, user };
   cachedGmailTransport = nodemailer.createTransport({
-    service: "gmail",
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
     auth: { user, pass },
   });
   cachedGmailKey = key;
   return { transporter: cachedGmailTransport, user };
 }
 
-async function sendEmail(input: { to: string; subject: string; html: string }) {
-  if (!input.to || !input.to.includes("@")) return { sent: false as const };
+async function sendEmail(input: {
+  to: string;
+  subject: string;
+  html: string;
+  brandName?: string;
+}): Promise<{ sent: true; provider: "GMAIL" | "RESEND" } | { sent: false; error: string }> {
+  const to = input.to.trim();
+  if (!to || !to.includes("@")) return { sent: false, error: "Correo destinatario no válido." };
 
-  // Prioridad 1: Gmail SMTP (no requiere dominio propio)
+  // Prioridad 1: Gmail SMTP (no requiere dominio propio; usa siempre GMAIL_USER como remitente real)
   const gmail = getGmailTransport();
   if (gmail) {
-    const from = process.env.EMAIL_FROM?.trim() || `GShop <${gmail.user}>`;
+    const cleanBrand = (input.brandName || "Go Shop").replace(/["<>]/g, "").trim() || "Go Shop";
+    const from = `"${cleanBrand}" <${gmail.user}>`;
     try {
       await gmail.transporter.sendMail({
         from,
-        to: input.to,
+        to,
         subject: input.subject,
         html: input.html,
       });
-      return { sent: true as const };
+      return { sent: true, provider: "GMAIL" };
     } catch (err) {
-      console.error("[email:gmail]", err);
-      return { sent: false as const };
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[email:gmail]", msg);
+      return { sent: false, error: `Error de Gmail: ${msg}` };
     }
   }
 
   // Prioridad 2: Resend HTTP API (requiere dominio verificado para enviar a clientes)
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) return { sent: false as const };
+  if (!apiKey) {
+    return {
+      sent: false,
+      error: "No hay servicio de correo configurado (faltan GMAIL_USER y GMAIL_APP_PASSWORD en las variables de entorno).",
+    };
+  }
   const from = process.env.EMAIL_FROM?.trim() || "Notificaciones <onboarding@resend.dev>";
 
   try {
@@ -76,20 +112,43 @@ async function sendEmail(input: { to: string; subject: string; html: string }) {
       },
       body: JSON.stringify({
         from,
-        to: [input.to],
+        to: [to],
         subject: input.subject,
         html: input.html,
       }),
     });
     if (!res.ok) {
-      console.error("[email:resend]", res.status, await res.text().catch(() => ""));
-      return { sent: false as const };
+      const body = await res.text().catch(() => "");
+      console.error("[email:resend]", res.status, body);
+      return { sent: false, error: `Error de Resend (${res.status}): ${body}` };
     }
-    return { sent: true as const };
+    return { sent: true, provider: "RESEND" };
   } catch (err) {
-    console.error("[email:resend]", err);
-    return { sent: false as const };
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[email:resend]", msg);
+    return { sent: false, error: `Error de conexión con Resend: ${msg}` };
   }
+}
+
+export async function sendTestEmail(to: string, businessName: string) {
+  const brand = escapeHtml(businessName || "Go Shop");
+  const portalLink = `${appBaseUrl()}/portal`;
+  return sendEmail({
+    to,
+    brandName: businessName,
+    subject: `✅ Correo de prueba — ${businessName || "Go Shop"}`,
+    html: `
+      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
+        <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+        <h1 style="font-size:20px;margin:0 0 12px;">¡Tus correos automáticos ya funcionan!</h1>
+        <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
+          Este es un correo de prueba enviado desde tu panel de administración. A partir de ahora, tus clientes recibirán avisos cuando sus paquetes lleguen a bodega, estén listos para retiro o se apruebe su pago.
+        </p>
+        <p style="margin:20px 0 0;">
+          <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Abrir portal</a>
+        </p>
+      </div>`,
+  });
 }
 
 export async function sendPackageStatusEmail(input: {
@@ -141,7 +200,7 @@ export async function sendPackageStatusEmail(input: {
     </p>
   </div>`;
 
-  await sendEmail({ to: input.to, subject, html });
+  await sendEmail({ to: input.to, subject, html, brandName: input.businessName });
 }
 
 export async function sendPackagePaymentApprovedEmail(input: {
@@ -173,6 +232,7 @@ export async function sendPackagePaymentApprovedEmail(input: {
 
   await sendEmail({
     to: input.to,
+    brandName: input.businessName,
     subject: `✅ Pago confirmado · Paquete …${input.last4} — ${input.businessName || "Go Shop"}`,
     html,
   });
