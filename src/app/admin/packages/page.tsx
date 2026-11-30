@@ -75,7 +75,7 @@ export default async function AdminPackagesPage(props: {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a data-tour="pkg-export" href={exportHref} className={buttonVariants({ variant: "outline" })}>
-              <Download className="h-4 w-4" /> Exportar Excel (CSV)
+              <Download className="h-4 w-4" /> Exportar Excel
             </a>
             <Link href="/bodega" className={buttonVariants({ variant: "outline" })}>
               <Warehouse className="h-4 w-4" /> Ir a recepción

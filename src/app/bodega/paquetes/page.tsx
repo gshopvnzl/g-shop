@@ -55,7 +55,7 @@ export default async function WarehousePackagesPage(props: {
           <p className="text-sm text-muted-foreground">Selecciona varios o mueve un lote completo de una sola vez.</p>
         </div>
         <a data-tour="pkg-export" href={exportHref} className={buttonVariants({ variant: "outline" })}>
-          <Download className="h-4 w-4" /> Exportar Excel (CSV)
+          <Download className="h-4 w-4" /> Exportar Excel
         </a>
       </div>
 
