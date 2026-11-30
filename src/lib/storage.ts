@@ -27,10 +27,22 @@ export const IMAGE_STORAGE_URL_RE =
 const dir = () => path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
 
 function cloudinaryConfig() {
+  const folder = (process.env.CLOUDINARY_FOLDER ?? "gshop").trim().replace(/^\/+|\/+$/g, "");
+  const rawUrl = process.env.CLOUDINARY_URL?.trim();
+  if (rawUrl) {
+    const m = rawUrl.match(/^cloudinary:\/\/([^:]+):([^@]+)@([^/?#]+)/i);
+    if (m) {
+      return {
+        apiKey: decodeURIComponent(m[1]),
+        apiSecret: decodeURIComponent(m[2]),
+        cloudName: decodeURIComponent(m[3]),
+        folder,
+      };
+    }
+  }
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
   const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
   const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
-  const folder = (process.env.CLOUDINARY_FOLDER ?? "gshop").trim().replace(/^\/+|\/+$/g, "");
   if (!cloudName || !apiKey || !apiSecret) return null;
   return { cloudName, apiKey, apiSecret, folder };
 }
