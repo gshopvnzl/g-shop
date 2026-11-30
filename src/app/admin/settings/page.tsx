@@ -131,7 +131,6 @@ export default async function SettingsPage() {
                           {oneUnitQuote ? (
                             <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-900">
                               Tarifa general: {sign}{oneUnitQuote.ratePerUnit}/{uLabel}
-                              {rc === "EUR" ? ` (≈ $${oneUnitQuote.ratePerUnitUsd}/${uLabel})` : ""}
                             </span>
                           ) : (
                             <span className="rounded-md border border-dashed px-2 py-0.5 text-xs text-muted-foreground">

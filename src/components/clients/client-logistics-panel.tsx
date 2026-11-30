@@ -123,18 +123,16 @@ export function ClientLogisticsPanel({
     const firstName = clientName.split(" ")[0];
     const lines = activeRows.slice(0, 10).map((r) => {
       const st = getPackageStatusLabel(r.status, r.origin, activeOrigins);
-      const price = r.quote
-        ? ` · $${r.quote.totalUsd}${r.quote.rateCurrency === "EUR" ? ` (€${r.quote.sourceTotal})` : ""}`
-        : "";
+      const price = r.quote ? ` · ${r.quote.formattedTotal}` : "";
       return `• Guía …${lastFourTracking(r.trackingCode)} (${r.trackingCode}): ${st}${price}`;
     });
     const msg = [
       `Hola ${firstName} (${clientCode}), este es el resumen actual de tus paquetes:`,
       ...lines,
-      ...(Number(stats.activeTotalUsd) > 0 ? [`Total activo estimado: $${stats.activeTotalUsd}`] : []),
+      ...(stats.hasActiveTotal ? [`Total activo estimado: ${stats.activeTotalFormatted}`] : []),
     ].join("\n");
     return buildWaLink(clientPhone, msg);
-  }, [clientPhone, activeRows, clientName, clientCode, activeOrigins, stats.activeTotalUsd]);
+  }, [clientPhone, activeRows, clientName, clientCode, activeOrigins, stats.hasActiveTotal, stats.activeTotalFormatted]);
 
   const tabs: { id: TabFilter; label: string; count: number }[] = [
     { id: "ACTIVE", label: "Activos", count: stats.activePackages },
@@ -197,10 +195,9 @@ export function ClientLogisticsPanel({
             <div className="space-y-1">
               <p className="text-xs font-semibold text-emerald-900">Precio actual (activos)</p>
               <p className="font-display text-2xl font-extrabold tabular-nums text-emerald-800">
-                ${stats.activeTotalUsd}
+                {stats.activeTotalFormatted}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {stats.activeEurPart ? `Incluye €${stats.activeEurPart} (Colombia) · ` : ""}
                 {stats.activePendingQuoteCount > 0
                   ? `${stats.activePendingQuoteCount} pendiente(s) de peso/vol.`
                   : "Todos los paquetes recibidos cotizados"}
@@ -217,7 +214,7 @@ export function ClientLogisticsPanel({
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground">Histórico entregado (cuánto fue)</p>
               <p className="font-display text-2xl font-extrabold tabular-nums text-foreground">
-                ${stats.deliveredTotalUsd}
+                {stats.deliveredTotalFormatted}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {stats.deliveredCount} {stats.deliveredCount === 1 ? "paquete entregado" : "paquetes entregados"}
@@ -234,7 +231,7 @@ export function ClientLogisticsPanel({
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground">Total acumulado logística</p>
               <p className="font-display text-2xl font-extrabold tabular-nums text-foreground">
-                ${stats.lifetimeTotalUsd}
+                {stats.lifetimeTotalFormatted}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {stats.totalPackages} envíos totales · {stats.totalWeightKg} kg registrados
@@ -267,8 +264,8 @@ export function ClientLogisticsPanel({
                 </p>
               </div>
               <div className="text-right">
-                <p className="font-mono text-sm font-bold text-emerald-800">${o.activeUsd}</p>
-                <p className="font-mono text-[11px] text-muted-foreground">Hist: ${o.lifetimeUsd}</p>
+                <p className="font-mono text-sm font-bold text-emerald-800">{o.activeFormatted}</p>
+                <p className="font-mono text-[11px] text-muted-foreground">Hist: {o.lifetimeFormatted}</p>
               </div>
             </div>
           ))}
@@ -442,12 +439,7 @@ export function ClientLogisticsPanel({
                         {r.quote ? (
                           <>
                             <p className="font-display text-lg font-extrabold tabular-nums text-emerald-800">
-                              ${r.quote.totalUsd}
-                              {r.quote.rateCurrency === "EUR" ? (
-                                <span className="ml-1 font-mono text-xs font-semibold text-amber-800">
-                                  (€{r.quote.sourceTotal})
-                                </span>
-                              ) : null}
+                              {r.quote.formattedTotal}
                               {r.quote.isPreferential ? (
                                 <span className="ml-1.5 rounded bg-amber-200 px-1 py-0.5 font-sans text-[9px] font-bold text-amber-950">
                                   PREF

@@ -3,7 +3,7 @@ import type { PackageStatus, Prisma } from "@prisma/client";
 import type { PackagePieceItem, PackageRow } from "@/components/bodega/package-row";
 import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { formatPackageDims } from "@/lib/package-labels";
-import { resolvePackageQuote, unitShortLabel } from "@/lib/package-pricing";
+import { formatMultiCurrencyTotal, resolvePackageQuote, unitShortLabel } from "@/lib/package-pricing";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { buildWaLink } from "@/lib/whatsapp";
@@ -36,8 +36,8 @@ export type OriginSummaryItem = {
   totalCount: number;
   totalWeightKg: string;
   totalVolume: string;
-  activeUsd: string;
-  lifetimeUsd: string;
+  activeFormatted: string;
+  lifetimeFormatted: string;
 };
 
 export type ClientLogisticsOverview = {
@@ -51,11 +51,11 @@ export type ClientLogisticsOverview = {
     inTransitCount: number;
     readyForPickupCount: number;
     deliveredCount: number;
-    activeTotalUsd: string;
-    activeEurPart: string | null;
+    activeTotalFormatted: string;
+    hasActiveTotal: boolean;
     activePendingQuoteCount: number;
-    deliveredTotalUsd: string;
-    lifetimeTotalUsd: string;
+    deliveredTotalFormatted: string;
+    lifetimeTotalFormatted: string;
     totalWeightKg: string;
     lastActivityAt: string | null;
   };
@@ -159,8 +159,8 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
 
   let activeUsdDec = new Decimal(0);
   let activeEurDec = new Decimal(0);
-  let hasActiveEur = false;
   let deliveredUsdDec = new Decimal(0);
+  let deliveredEurDec = new Decimal(0);
   let totalWeightDec = new Decimal(0);
 
   const originMap = new Map<
@@ -171,7 +171,9 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       weightDec: Decimal;
       volDec: Decimal;
       activeUsdDec: Decimal;
+      activeEurDec: Decimal;
       lifetimeUsdDec: Decimal;
+      lifetimeEurDec: Decimal;
       clientCode: string;
     }
   >();
@@ -218,18 +220,18 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       totalWeightDec = totalWeightDec.plus(new Decimal(weightStr));
     }
 
-    // Para paquetes entregados: si tiene quote actual la usamos; si tenía quotedUsd guardado sin quote actual, respalda en quotedUsd
-    const effectiveUsd = quote ? new Decimal(quote.totalUsd) : p.quotedUsd ? new Decimal(p.quotedUsd.toString()) : null;
+    const amountDec = quote ? new Decimal(quote.sourceTotal) : p.quotedUsd ? new Decimal(p.quotedUsd.toString()) : null;
+    const isEur = quote ? quote.rateCurrency === "EUR" : p.origin.toUpperCase() === "COLOMBIA";
 
     if (isDelivered) {
-      if (effectiveUsd) deliveredUsdDec = deliveredUsdDec.plus(effectiveUsd);
+      if (amountDec) {
+        if (isEur) deliveredEurDec = deliveredEurDec.plus(amountDec);
+        else deliveredUsdDec = deliveredUsdDec.plus(amountDec);
+      }
     } else {
-      if (effectiveUsd) {
-        activeUsdDec = activeUsdDec.plus(effectiveUsd);
-        if (quote?.rateCurrency === "EUR") {
-          hasActiveEur = true;
-          activeEurDec = activeEurDec.plus(new Decimal(quote.sourceTotal));
-        }
+      if (amountDec) {
+        if (isEur) activeEurDec = activeEurDec.plus(amountDec);
+        else activeUsdDec = activeUsdDec.plus(amountDec);
       } else if (!isPreAlert) {
         activePendingQuoteCount++;
       }
@@ -241,7 +243,9 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       weightDec: new Decimal(0),
       volDec: new Decimal(0),
       activeUsdDec: new Decimal(0),
+      activeEurDec: new Decimal(0),
       lifetimeUsdDec: new Decimal(0),
+      lifetimeEurDec: new Decimal(0),
       clientCode: displayCode,
     };
     if (isDelivered) bucket.deliveredCount++;
@@ -250,9 +254,14 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
     if (quote && quote.rateUnit !== "KG") {
       bucket.volDec = bucket.volDec.plus(new Decimal(quote.quantity));
     }
-    if (effectiveUsd) {
-      bucket.lifetimeUsdDec = bucket.lifetimeUsdDec.plus(effectiveUsd);
-      if (!isDelivered) bucket.activeUsdDec = bucket.activeUsdDec.plus(effectiveUsd);
+    if (amountDec) {
+      if (isEur) {
+        bucket.lifetimeEurDec = bucket.lifetimeEurDec.plus(amountDec);
+        if (!isDelivered) bucket.activeEurDec = bucket.activeEurDec.plus(amountDec);
+      } else {
+        bucket.lifetimeUsdDec = bucket.lifetimeUsdDec.plus(amountDec);
+        if (!isDelivered) bucket.activeUsdDec = bucket.activeUsdDec.plus(amountDec);
+      }
     }
     originMap.set(p.origin, bucket);
 
@@ -320,6 +329,19 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
   const byOrigin: OriginSummaryItem[] = [];
   for (const [originCode, b] of originMap.entries()) {
     const cfg = origins.find((o) => o.code === originCode);
+    const defaultIsEur = (cfg?.rateCurrency ?? (originCode === "COLOMBIA" ? "EUR" : "USD")) === "EUR";
+    const activeFormatted =
+      b.activeUsdDec.eq(0) && b.activeEurDec.eq(0)
+        ? defaultIsEur
+          ? "€0.00"
+          : "$0.00"
+        : formatMultiCurrencyTotal(b.activeUsdDec, b.activeEurDec);
+    const lifetimeFormatted =
+      b.lifetimeUsdDec.eq(0) && b.lifetimeEurDec.eq(0)
+        ? defaultIsEur
+          ? "€0.00"
+          : "$0.00"
+        : formatMultiCurrencyTotal(b.lifetimeUsdDec, b.lifetimeEurDec);
     byOrigin.push({
       code: originCode,
       label: cfg?.label ?? originCode,
@@ -332,14 +354,16 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       totalCount: b.activeCount + b.deliveredCount,
       totalWeightKg: b.weightDec.toDecimalPlaces(2).toString(),
       totalVolume: b.volDec.toDecimalPlaces(3).toString(),
-      activeUsd: r2(b.activeUsdDec),
-      lifetimeUsd: r2(b.lifetimeUsdDec),
+      activeFormatted,
+      lifetimeFormatted,
     });
   }
 
   const totalPackages = pkgs.length;
   const activePackages = totalPackages - deliveredCount;
   const lifetimeUsdDec = activeUsdDec.plus(deliveredUsdDec);
+  const lifetimeEurDec = activeEurDec.plus(deliveredEurDec);
+  const hasActiveTotal = activeUsdDec.gt(0) || activeEurDec.gt(0);
 
   return {
     rows,
@@ -352,11 +376,11 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       inTransitCount,
       readyForPickupCount,
       deliveredCount,
-      activeTotalUsd: r2(activeUsdDec),
-      activeEurPart: hasActiveEur ? r2(activeEurDec) : null,
+      activeTotalFormatted: formatMultiCurrencyTotal(activeUsdDec, activeEurDec),
+      hasActiveTotal,
       activePendingQuoteCount,
-      deliveredTotalUsd: r2(deliveredUsdDec),
-      lifetimeTotalUsd: r2(lifetimeUsdDec),
+      deliveredTotalFormatted: formatMultiCurrencyTotal(deliveredUsdDec, deliveredEurDec),
+      lifetimeTotalFormatted: formatMultiCurrencyTotal(lifetimeUsdDec, lifetimeEurDec),
       totalWeightKg: totalWeightDec.toDecimalPlaces(2).toString(),
       lastActivityAt: pkgs[0]?.createdAt ? formatDate(pkgs[0].createdAt) : null,
     },

@@ -112,7 +112,6 @@ export function PackageRateCalculator({
               {oneUnitPreview ? (
                 <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-900">
                   Tarifa oficial: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
-                  {rateCurrency === "EUR" ? ` (≈ $${oneUnitPreview.ratePerUnitUsd} / ${uLabel})` : ""}
                 </span>
               ) : (
                 <span className="rounded-md border border-dashed bg-card px-2.5 py-1 text-xs text-muted-foreground">
@@ -180,11 +179,6 @@ export function PackageRateCalculator({
                 />
               </div>
             </Field>
-            {oneUnitPreview && rateCurrency === "EUR" ? (
-              <p className="pb-1 font-mono text-xs font-semibold text-amber-950">
-                Equivale a <strong>${oneUnitPreview.ratePerUnitUsd} / {uLabel}</strong> en dólares ($)
-              </p>
-            ) : null}
           </div>
         </div>
       ) : (
@@ -259,7 +253,7 @@ export function PackageRateCalculator({
       ) : null}
 
       {/* Resultado en vivo de la cotización automática */}
-      {quote ? (
+            {quote ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50/95 px-3.5 py-2.5 text-sm text-emerald-950">
           <div className="font-mono text-xs sm:text-sm">
             <strong>{quote.quantity} {quote.unitLabel}</strong> ×{" "}
@@ -269,32 +263,20 @@ export function PackageRateCalculator({
                 Preferencial
               </span>
             ) : null}
-            {quote.rateCurrency === "EUR" ? (
-              <span>
-                {" "}
-                (${quote.ratePerUnitUsd}/{quote.unitLabel}) = <strong>€{quote.sourceTotal}</strong> →
-              </span>
-            ) : (
-              <span> =</span>
-            )}
+            <span> =</span>
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-xs font-medium text-emerald-800">Total al cliente:</span>
             <span className="font-display text-lg font-extrabold text-emerald-900">
-              ${quote.totalUsd}
+              {quote.formattedTotal}
             </span>
-            {quote.rateCurrency === "EUR" ? (
-              <span className="font-mono text-xs font-semibold text-emerald-800">
-                (€{quote.sourceTotal})
-              </span>
-            ) : null}
           </div>
         </div>
       ) : oneUnitPreview ? (
         <p className="text-xs text-muted-foreground">
           {rateUnit === "KG"
-            ? `Ingresa el peso en kg para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${rateCurrency === "EUR" ? ` ($${oneUnitPreview.ratePerUnitUsd}/kg)` : ""}${isPreferential ? " (tarifa preferencial)" : ""}.`
-            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a $${oneUnitPreview.ratePerUnit}/${uLabel}${isPreferential ? " (tarifa preferencial)" : ""}.`}
+            ? `Ingresa el peso en kg para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${isPreferential ? " (tarifa preferencial)" : ""}.`
+            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/${uLabel}${isPreferential ? " (tarifa preferencial)" : ""}.`}
         </p>
       ) : null}
     </div>

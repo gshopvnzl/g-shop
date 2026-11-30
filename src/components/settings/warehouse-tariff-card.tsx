@@ -134,7 +134,7 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
         </CardTitle>
         <CardDescription>
           Elige la bodega para asignar su tarifa general (aplica a todos los clientes):{" "}
-          <strong>Colombia por Kilo (€ → $)</strong>, <strong>China por CBM ($)</strong> y{" "}
+          <strong>Colombia por Kilo (€)</strong>, <strong>China por CBM ($)</strong> y{" "}
           <strong>Estados Unidos por Pie Cúbico ft³ ($)</strong>.
         </CardDescription>
       </CardHeader>
@@ -153,7 +153,6 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
                   volumeAmount: "1",
                   ratePerKg: o.ratePerKg,
                   rateCurrency: p.currency,
-                  exchangeToUsd: o.usdExchangeRate,
                   originCode: o.code,
                 })
               : null;
@@ -176,11 +175,6 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
                     <>
                       {oSign}
                       {oQuote.ratePerUnit} / {oUnit}
-                      {p.currency === "EUR" ? (
-                        <span className="ml-1 text-xs font-semibold text-emerald-800">
-                          (${oQuote.ratePerUnitUsd}/{oUnit})
-                        </span>
-                      ) : null}
                     </>
                   ) : (
                     <span className="text-xs font-normal text-muted-foreground">
@@ -231,29 +225,14 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
               </div>
             </Field>
 
-            {rateCurrency === "EUR" ? (
-              <Field label="Tasa € → $ (cuántos $ vale 1 €)" hint="Para mostrar el precio en dólares ($).">
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-muted-foreground">
-                    $
-                  </span>
-                  <Input
-                    value={usdExchangeRate}
-                    onChange={(e) => setUsdExchangeRate(e.target.value)}
-                    inputMode="decimal"
-                    placeholder="1.08"
-                    className="pl-8 font-mono text-base"
-                  />
-                </div>
-              </Field>
-            ) : (
-              <div className="flex flex-col justify-end pb-1">
-                <p className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
-                  Unidad activa: <strong className="text-foreground">{unitFullLabel}</strong> · Moneda:{" "}
-                  <strong className="text-foreground">$ Dólares (USD)</strong>
-                </p>
-              </div>
-            )}
+            <div className="flex flex-col justify-end pb-1">
+              <p className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+                Unidad activa: <strong className="text-foreground">{unitFullLabel}</strong> · Moneda:{" "}
+                <strong className="text-foreground">
+                  {rateCurrency === "EUR" ? "€ Euros (EUR)" : "$ Dólares (USD)"}
+                </strong>
+              </p>
+            </div>
 
             {!preset.isFixedPreset ? (
               <>
@@ -283,16 +262,7 @@ export function WarehouseTariffCard({ origins }: { origins: SerializedOrigin[] }
             <div className="rounded-lg border border-emerald-300 bg-emerald-50/90 px-3.5 py-2 text-xs text-emerald-950 sm:text-sm">
               Vista previa en <strong>Bodega {current.label}</strong>: cada{" "}
               <strong className="font-mono">1 {uLabel}</strong> cobrará{" "}
-              <strong className="font-mono">
-                {sign}
-                {preview.ratePerUnit}
-              </strong>
-              {rateCurrency === "EUR" ? (
-                <>
-                  {" "}
-                  → equivalente al cliente: <strong className="font-mono">${preview.totalUsd}</strong>
-                </>
-              ) : null}
+              <strong className="font-mono">{preview.formattedTotal}</strong>.
             </div>
           ) : null}
 

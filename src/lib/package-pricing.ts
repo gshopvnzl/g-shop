@@ -98,13 +98,26 @@ export type PackageQuote = {
   ratePerKg: string;
   ratePerKgUsd: string;
   exchangeToUsd: string;
-  /** Subtotal en moneda de origen (€ o $) */
+  /** Subtotal en la moneda propia del origen (€ para Colombia, $ para los demás) */
   sourceTotal: string;
-  /** Total final expresado en dólares ($) */
+  /** Monto formateado con su signo propio (ej. "€167.64" o "$153.36") */
+  formattedTotal: string;
+  /** Mismo valor numérico del total (sin conversión) */
   totalUsd: string;
   /** Indica si se aplicó una tarifa preferencial manual distinta a la oficial */
   isPreferential?: boolean;
 };
+
+/** Formatea totales separados por moneda SIN convertir (ej. "€167.64", "$153.36", o "$153.36 + €167.64"). */
+export function formatMultiCurrencyTotal(usd: number | string | Decimal, eur: number | string | Decimal): string {
+  const u = new Decimal(usd || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const e = new Decimal(eur || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const hasU = u.gt(0);
+  const hasE = e.gt(0);
+  if (hasU && hasE) return `$${u.toFixed(2)} + €${e.toFixed(2)}`;
+  if (hasE) return `€${e.toFixed(2)}`;
+  return `$${u.toFixed(2)}`;
+}
 
 export function computePackageQuote(input: {
   rateUnit?: string | null;
@@ -134,11 +147,8 @@ export function computePackageQuote(input: {
   if (!qty) return null;
 
   const currency = normalizeRateCurrency(input.rateCurrency, input.originCode);
-  const fx = currency === "USD" ? new Decimal(1) : (parsePosDecimal(input.exchangeToUsd) ?? new Decimal(1));
-
+  const sign = currencySign(currency);
   const sourceTotal = r2(qty.times(rate));
-  const ratePerUnitUsd = currency === "USD" ? r2(rate) : r2(rate.times(fx));
-  const totalUsd = currency === "USD" ? sourceTotal : r2(sourceTotal.times(fx));
 
   const formattedQty =
     unit === "CBM"
@@ -146,22 +156,23 @@ export function computePackageQuote(input: {
       : qty.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toString();
 
   const rateStr = rate.toFixed(2);
-  const rateUsdStr = ratePerUnitUsd.toFixed(2);
+  const totalStr = sourceTotal.toFixed(2);
 
   return {
     rateUnit: unit,
     unitLabel: unitShortLabel(unit),
     quantity: formattedQty,
     rateCurrency: currency,
-    sign: currencySign(currency),
+    sign,
     ratePerUnit: rateStr,
-    ratePerUnitUsd: rateUsdStr,
+    ratePerUnitUsd: rateStr,
     weightKg: formattedQty,
     ratePerKg: rateStr,
-    ratePerKgUsd: rateUsdStr,
-    exchangeToUsd: fx.toFixed(4).replace(/\.?0+$/, "") || "1",
-    sourceTotal: sourceTotal.toFixed(2),
-    totalUsd: totalUsd.toFixed(2),
+    ratePerKgUsd: rateStr,
+    exchangeToUsd: "1",
+    sourceTotal: totalStr,
+    formattedTotal: `${sign}${totalStr}`,
+    totalUsd: totalStr,
     isPreferential: Boolean(input.isPreferential),
   };
 }

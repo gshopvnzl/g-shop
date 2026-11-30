@@ -86,9 +86,7 @@ export function PackageCard({
     pkg.quote && whatsappNumber
       ? buildWaLink(
           whatsappNumber,
-          `Hola, soy el cliente #${clientCode ?? "—"}. Quiero consultar los métodos de pago o enviar comprobante del paquete ${pkg.trackingCode} (Últ. 4: ${last4}) · ${pkg.quote.quantity} ${pkg.quote.unitLabel} · Total a pagar: $${pkg.quote.totalUsd}${
-            pkg.quote.rateCurrency === "EUR" ? ` (€${pkg.quote.sourceTotal})` : ""
-          }`,
+          `Hola, soy el cliente #${clientCode ?? "—"}. Quiero consultar los métodos de pago o enviar comprobante del paquete ${pkg.trackingCode} (Últ. 4: ${last4}) · ${pkg.quote.quantity} ${pkg.quote.unitLabel} · Total a pagar: ${pkg.quote.formattedTotal}`,
         )
       : null;
   return (
@@ -156,20 +154,14 @@ export function PackageCard({
             </p>
             <p className="font-mono text-xs text-emerald-950 sm:text-sm">
               {pkg.quote.quantity} {pkg.quote.unitLabel} × {pkg.quote.sign}{pkg.quote.ratePerUnit}/{pkg.quote.unitLabel}
-              {pkg.quote.rateCurrency === "EUR" ? ` ($${pkg.quote.ratePerUnitUsd}/${pkg.quote.unitLabel}) = €${pkg.quote.sourceTotal}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="text-right">
               <span className="block text-[11px] font-medium text-emerald-800">Total a pagar</span>
               <span className="font-display text-lg font-extrabold tabular-nums text-emerald-900">
-                ${pkg.quote.totalUsd}
+                {pkg.quote.formattedTotal}
               </span>
-              {pkg.quote.rateCurrency === "EUR" ? (
-                <span className="ml-1.5 font-mono text-xs font-semibold text-emerald-800">
-                  (€{pkg.quote.sourceTotal})
-                </span>
-              ) : null}
             </div>
             {waQuoteUrl ? (
               <a

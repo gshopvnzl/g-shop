@@ -4,7 +4,7 @@ import { BellRing, MessageCircle } from "lucide-react";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import type { OriginOption } from "@/lib/constants";
 import { lastFourTracking } from "@/lib/package-labels";
-import type { PackageQuote } from "@/lib/package-pricing";
+import { formatMultiCurrencyTotal, type PackageQuote } from "@/lib/package-pricing";
 import { buildWaLink } from "@/lib/whatsapp";
 
 export type ActivePortalAlertItem = {
@@ -32,44 +32,27 @@ export function PortalQuoteSummary({
   const quotedItems = items.filter((it): it is ActivePortalAlertItem & { quote: PackageQuote } => it.quote !== null);
   const pendingItems = items.filter((it) => it.quote === null);
 
-  const totalUsd =
-    quotedItems.length > 0
-      ? quotedItems
-          .reduce((acc, it) => acc.plus(new Decimal(it.quote.totalUsd)), new Decimal(0))
-          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-          .toFixed(2)
-      : null;
-
-  const eurItems = quotedItems.filter((it) => it.quote.rateCurrency === "EUR");
-  const totalEurPart =
-    eurItems.length > 0
-      ? eurItems
-          .reduce((acc, it) => acc.plus(new Decimal(it.quote.sourceTotal)), new Decimal(0))
-          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-          .toFixed(2)
-      : null;
+  let usdSum = new Decimal(0);
+  let eurSum = new Decimal(0);
+  for (const it of quotedItems) {
+    if (it.quote.rateCurrency === "EUR") eurSum = eurSum.plus(new Decimal(it.quote.sourceTotal));
+    else usdSum = usdSum.plus(new Decimal(it.quote.sourceTotal));
+  }
+  const formattedGrandTotal = quotedItems.length > 0 ? formatMultiCurrencyTotal(usdSum, eurSum) : null;
 
   const lines = items.map((it) => {
     const base = `• Guía …${lastFourTracking(it.trackingCode)} (${it.trackingCode})`;
     if (!it.quote) return `${base}: pendiente de peso/volumen`;
-    return `${base}: ${it.quote.quantity} ${it.quote.unitLabel} × ${it.quote.sign}${it.quote.ratePerUnit}/${it.quote.unitLabel} = $${it.quote.totalUsd}${
-      it.quote.rateCurrency === "EUR" ? ` (€${it.quote.sourceTotal})` : ""
-    }`;
+    return `${base}: ${it.quote.quantity} ${it.quote.unitLabel} × ${it.quote.sign}${it.quote.ratePerUnit}/${it.quote.unitLabel} = ${it.quote.formattedTotal}`;
   });
 
   const waMessage = [
     `Hola, soy el cliente #${clientCode}.`,
-    totalUsd
+    formattedGrandTotal
       ? `Quiero consultar los métodos de pago o enviar comprobante por mis paquetes en bodega:`
       : `Quiero consultar sobre mi paquete recién registrado en bodega:`,
     ...lines,
-    ...(totalUsd
-      ? [
-          `Total a pagar: $${totalUsd}${
-            totalEurPart && eurItems.length === quotedItems.length ? ` (€${totalEurPart})` : ""
-          }`,
-        ]
-      : []),
+    ...(formattedGrandTotal ? [`Total a pagar: ${formattedGrandTotal}`] : []),
   ].join("\n");
 
   const waUrl = whatsappNumber ? buildWaLink(whatsappNumber, waMessage) : null;
@@ -87,33 +70,26 @@ export function PortalQuoteSummary({
             {items.length === 1 ? "Aviso: Tienes 1 paquete en curso" : `Aviso: Tienes ${items.length} paquetes en curso`}
           </span>
           <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
-            {totalUsd ? "Tu paquete ya fue registrado · Revisa tu total a pagar" : "Tu paquete ya fue registrado en bodega"}
+            {formattedGrandTotal ? "Tu paquete ya fue registrado · Revisa tu total a pagar" : "Tu paquete ya fue registrado en bodega"}
           </h2>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            {totalUsd
+            {formattedGrandTotal
               ? "Cotización calculada automáticamente según la tarifa oficial de la bodega de origen."
               : "Apenas bodega registre el peso o volumen de tu paquete verás aquí mismo el monto exacto a pagar."}
-            {pendingItems.length > 0 && totalUsd
+            {pendingItems.length > 0 && formattedGrandTotal
               ? ` (${pendingItems.length} ${pendingItems.length === 1 ? "paquete aún por medir/pesar" : "paquetes aún por medir/pesar"}).`
               : ""}
           </p>
         </div>
 
-        {totalUsd ? (
+        {formattedGrandTotal ? (
           <div className="rounded-2xl border-2 border-emerald-300 bg-white px-5 py-3 text-right shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
               Total a pagar
             </p>
             <p className="font-display text-2xl font-extrabold tabular-nums text-emerald-700 sm:text-3xl">
-              ${totalUsd}
+              {formattedGrandTotal}
             </p>
-            {totalEurPart ? (
-              <p className="font-mono text-xs font-semibold text-amber-800">
-                {eurItems.length === quotedItems.length
-                  ? `Tarifa Colombia: €${totalEurPart}`
-                  : `Incluye €${totalEurPart} (Colombia)`}
-              </p>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -137,7 +113,6 @@ export function PortalQuoteSummary({
                 {q ? (
                   <p className="font-mono text-xs text-muted-foreground">
                     {q.quantity} {q.unitLabel} × {q.sign}{q.ratePerUnit}/{q.unitLabel}
-                    {q.rateCurrency === "EUR" ? ` ($${q.ratePerUnitUsd}/${q.unitLabel})` : ""}
                   </p>
                 ) : (
                   <p className="text-xs text-muted-foreground">
@@ -149,16 +124,9 @@ export function PortalQuoteSummary({
 
               <div className="text-right">
                 {q ? (
-                  <>
-                    <span className="font-display text-base font-bold tabular-nums text-emerald-800">
-                      ${q.totalUsd}
-                    </span>
-                    {q.rateCurrency === "EUR" ? (
-                      <span className="block font-mono text-xs text-muted-foreground">
-                        €{q.sourceTotal}
-                      </span>
-                    ) : null}
-                  </>
+                  <span className="font-display text-base font-bold tabular-nums text-emerald-800">
+                    {q.formattedTotal}
+                  </span>
                 ) : (
                   <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
                     Por calcular

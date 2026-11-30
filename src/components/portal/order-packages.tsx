@@ -86,11 +86,9 @@ export function OrderPackages({ packages, mode }: { packages: OrderPackage[]; mo
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300/80 bg-emerald-50/75 px-3.5 py-2.5 text-sm">
                       <span className="font-mono text-xs text-emerald-950">
                         {p.quote.quantity} {p.quote.unitLabel} × {p.quote.sign}{p.quote.ratePerUnit}/{p.quote.unitLabel}
-                        {p.quote.rateCurrency === "EUR" ? ` ($${p.quote.ratePerUnitUsd}/${p.quote.unitLabel}) = €${p.quote.sourceTotal}` : ""}
                       </span>
                       <span className="font-display font-bold text-emerald-900">
-                        Total: ${p.quote.totalUsd}
-                        {p.quote.rateCurrency === "EUR" ? ` (€${p.quote.sourceTotal})` : ""}
+                        Total: {p.quote.formattedTotal}
                       </span>
                     </div>
                   ) : null}

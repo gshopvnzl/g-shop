@@ -6,7 +6,7 @@ import { buttonVariants, Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/layout/page-header";
-import { resolvePackageQuote } from "@/lib/package-pricing";
+import { formatMultiCurrencyTotal, resolvePackageQuote } from "@/lib/package-pricing";
 import { buildWaLink } from "@/lib/whatsapp";
 import { getAllOrigins } from "@/services/origins.service";
 import { formatDate } from "@/lib/utils";
@@ -127,7 +127,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
 
   const summaryByClient = new Map<
     string,
-    { activeCount: number; deliveredCount: number; activeUsd: Decimal; deliveredUsd: Decimal }
+    { activeCount: number; deliveredCount: number; activeUsd: Decimal; activeEur: Decimal; deliveredUsd: Decimal; deliveredEur: Decimal }
   >();
 
   for (const p of pagePackages) {
@@ -135,7 +135,9 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
       activeCount: 0,
       deliveredCount: 0,
       activeUsd: new Decimal(0),
+      activeEur: new Decimal(0),
       deliveredUsd: new Decimal(0),
+      deliveredEur: new Decimal(0),
     };
     const quote = resolvePackageQuote(
       {
@@ -152,13 +154,20 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
       },
       allOrigins,
     );
-    const usd = quote ? new Decimal(quote.totalUsd) : p.quotedUsd ? new Decimal(p.quotedUsd.toString()) : null;
+    const amount = quote ? new Decimal(quote.sourceTotal) : p.quotedUsd ? new Decimal(p.quotedUsd.toString()) : null;
+    const isEur = quote ? quote.rateCurrency === "EUR" : p.origin.toUpperCase() === "COLOMBIA";
     if (p.status === "DELIVERED") {
       cur.deliveredCount++;
-      if (usd) cur.deliveredUsd = cur.deliveredUsd.plus(usd);
+      if (amount) {
+        if (isEur) cur.deliveredEur = cur.deliveredEur.plus(amount);
+        else cur.deliveredUsd = cur.deliveredUsd.plus(amount);
+      }
     } else {
       cur.activeCount++;
-      if (usd) cur.activeUsd = cur.activeUsd.plus(usd);
+      if (amount) {
+        if (isEur) cur.activeEur = cur.activeEur.plus(amount);
+        else cur.activeUsd = cur.activeUsd.plus(amount);
+      }
     }
     summaryByClient.set(p.clientId, cur);
   }
@@ -266,8 +275,10 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                 const sum = summaryByClient.get(c.id);
                 const activeCount = sum?.activeCount ?? 0;
                 const deliveredCount = sum?.deliveredCount ?? 0;
-                const activeUsd = sum ? sum.activeUsd.toFixed(2) : "0.00";
-                const deliveredUsd = sum ? sum.deliveredUsd.toFixed(2) : "0.00";
+                const hasActiveAmt = Boolean(sum && (sum.activeUsd.gt(0) || sum.activeEur.gt(0)));
+                const hasDeliveredAmt = Boolean(sum && (sum.deliveredUsd.gt(0) || sum.deliveredEur.gt(0)));
+                const activeFormatted = sum ? formatMultiCurrencyTotal(sum.activeUsd, sum.activeEur) : "$0.00";
+                const deliveredFormatted = sum ? formatMultiCurrencyTotal(sum.deliveredUsd, sum.deliveredEur) : "$0.00";
 
                 return (
                   <tr key={c.id} className="group transition-colors hover:bg-muted/40">
@@ -343,16 +354,16 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                       </div>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      {Number(activeUsd) > 0 || Number(deliveredUsd) > 0 ? (
+                      {hasActiveAmt || hasDeliveredAmt ? (
                         <div>
-                          {Number(activeUsd) > 0 ? (
+                          {hasActiveAmt ? (
                             <span className="block font-mono text-xs font-bold text-emerald-800">
-                              Actual: ${activeUsd}
+                              Actual: {activeFormatted}
                             </span>
                           ) : null}
-                          {Number(deliveredUsd) > 0 ? (
+                          {hasDeliveredAmt ? (
                             <span className="block font-mono text-[11px] text-muted-foreground">
-                              Hist: ${deliveredUsd}
+                              Hist: {deliveredFormatted}
                             </span>
                           ) : null}
                         </div>
