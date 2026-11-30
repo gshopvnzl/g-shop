@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { LogoSettingsCard } from "@/components/brand/logo-settings-card";
+import { WarehouseTariffCard } from "@/components/settings/warehouse-tariff-card";
 import { getSettings } from "@/services/settings.service";
 import { getAllOrigins } from "@/services/origins.service";
 import {
@@ -50,8 +51,10 @@ export default async function SettingsPage() {
           logoDarkUrl={settings.logoDarkUrl}
         />
 
+        <WarehouseTariffCard origins={origins} />
+
         <Card data-tour="set-business">
-          <CardHeader><CardTitle>Negocio y tarifas por defecto</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Datos del negocio y órdenes de compra</CardTitle></CardHeader>
           <CardContent>
             <ActionForm action={updateSettings}>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -66,7 +69,7 @@ export default async function SettingsPage() {
                 </Field>
                 <Field label="Prefijo base / Venezuela" hint="Para clientes de Venezuela o sin prefijo por país (ej. GS → GS-1042, GSV → GSV-1042)."><Input name="clientCodePrefix" required defaultValue={settings.clientCodePrefix} maxLength={12} className="font-mono uppercase" /></Field>
                 <Field label="Moneda por defecto"><Select name="defaultCurrency" defaultValue={settings.defaultCurrency}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
-                <Field label="Tarifa por defecto">
+                <Field label="Comisión de compra (órdenes Personal Shopper)">
                   <div className="flex gap-2">
                     <Select name="defaultFeeType" defaultValue={settings.defaultFeeType} className="w-44 shrink-0">
                       <option value="PERCENT">Porcentaje</option>

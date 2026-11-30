@@ -334,6 +334,52 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
   });
 }
 
+export async function saveWarehouseTariff(input: {
+  originId: string;
+  rateUnit: "KG" | "CBM" | "CUFT";
+  rateCurrency: "USD" | "EUR";
+  ratePerKg: string;
+  usdExchangeRate?: string;
+}) {
+  return safe(async () => {
+    await requireAdmin();
+    const parsed = z
+      .object({
+        originId: z.string().min(1),
+        rateUnit: originRateUnitEnum,
+        rateCurrency: originRateCurrencyEnum,
+        ratePerKg: z.string(),
+        usdExchangeRate: z.string().optional(),
+      })
+      .parse(input);
+
+    const row = await prisma.shippingOrigin.findUniqueOrThrow({ where: { id: parsed.originId } });
+    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 100000, "La tarifa");
+    const usdExchangeRate =
+      parsed.rateCurrency === "USD"
+        ? "1"
+        : (parseOptionalRate(parsed.usdExchangeRate, 1000, "La tasa € → $") ?? "1.08");
+
+    await prisma.shippingOrigin.update({
+      where: { id: row.id },
+      data: {
+        rateUnit: parsed.rateUnit,
+        rateCurrency: parsed.rateCurrency,
+        ratePerKg,
+        usdExchangeRate,
+      },
+    });
+    revalidateOrigins();
+    return {
+      label: row.label,
+      rateUnit: parsed.rateUnit,
+      rateCurrency: parsed.rateCurrency,
+      ratePerKg,
+      usdExchangeRate,
+    };
+  });
+}
+
 export async function toggleShippingOrigin(id: string) {
   return safe(async () => {
     await requireAdmin();

@@ -21,15 +21,15 @@ UPDATE "ShippingOrigin" SET "clientPrefix" = 'GS-CO' WHERE "code" = 'COLOMBIA' A
 
 -- Unidades y monedas por defecto según bodega:
 -- Estados Unidos -> Pie cúbico (CUFT) en $
-UPDATE "ShippingOrigin" SET "rateUnit" = 'CUFT', "rateCurrency" = 'USD' WHERE "code" = 'USA' AND "ratePerKg" IS NULL;
+UPDATE "ShippingOrigin" SET "rateUnit" = 'CUFT', "rateCurrency" = 'USD' WHERE "code" = 'USA';
 -- China -> Metro cúbico (CBM) en $
-UPDATE "ShippingOrigin" SET "rateUnit" = 'CBM', "rateCurrency" = 'USD' WHERE "code" = 'CHINA' AND "ratePerKg" IS NULL;
+UPDATE "ShippingOrigin" SET "rateUnit" = 'CBM', "rateCurrency" = 'USD' WHERE "code" = 'CHINA';
 -- Colombia -> Kilo (KG) en €
 UPDATE "ShippingOrigin"
 SET "rateUnit" = 'KG',
     "rateCurrency" = 'EUR',
     "usdExchangeRate" = CASE WHEN "usdExchangeRate" = 1 THEN 1.08 ELSE "usdExchangeRate" END
-WHERE "code" = 'COLOMBIA' AND "ratePerKg" IS NULL;
+WHERE "code" = 'COLOMBIA';
 
 -- Columnas de cotización y volumen en Package
 ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "volumeAmount" DECIMAL(10, 4);
