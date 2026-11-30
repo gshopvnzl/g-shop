@@ -1,43 +1,79 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ActionForm } from "@/components/action-form";
 import { ActionButton } from "@/components/action-button";
 import { ClientFields } from "@/components/client-fields";
+import { ClientLogisticsPanel } from "@/components/clients/client-logistics-panel";
 import { ClientPasswordCard } from "@/components/clients/client-password-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/orders/status-badge";
 import { archiveClient, updateClient } from "@/actions/clients";
+import { getClientLogisticsOverview } from "@/services/client-logistics.service";
+import { getActiveOrigins } from "@/services/origins.service";
+import { getSettings } from "@/services/settings.service";
 import { formatDate, formatMoney } from "@/lib/utils";
 
 export default async function ClientDetailPage(props: { params: Promise<{ clientId: string }> }) {
   const { clientId } = await props.params;
-  const client = await prisma.user.findFirst({
-    where: { id: clientId, role: "CLIENT", deletedAt: null },
-    include: {
-      profile: true,
-      clientOrders: { orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, total: true, balanceDue: true, currency: true, createdAt: true } },
-    },
-  });
+  const [client, logistics, settings, activeOrigins] = await Promise.all([
+    prisma.user.findFirst({
+      where: { id: clientId, role: "CLIENT", deletedAt: null },
+      include: {
+        profile: true,
+        clientOrders: {
+          orderBy: { createdAt: "desc" },
+          select: { id: true, number: true, status: true, total: true, balanceDue: true, currency: true, createdAt: true },
+        },
+      },
+    }),
+    getClientLogisticsOverview(clientId),
+    getSettings(),
+    getActiveOrigins(),
+  ]);
   if (!client) notFound();
 
+  const clientCode = client.profile?.clientCode ?? "—";
+  const clientPhone = client.profile?.whatsapp ?? client.phone ?? null;
+
   return (
-    <>
-      <PageHeader
-        title={client.name}
-        description={`${client.profile?.clientCode ? `Código ${client.profile.clientCode} · ` : ""}Cliente desde ${formatDate(client.createdAt)}`}
-        actions={
-          <Link href={`/admin/orders/new?clientId=${client.id}`} className={buttonVariants()}>
-            <Plus className="h-4 w-4" /> Nueva orden
-          </Link>
-        }
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <Link href="/admin/clients" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-3.5 w-3.5" /> Volver a Clientes
+        </Link>
+        <PageHeader
+          title={client.name}
+          description={`${client.profile?.clientCode ? `Código ${client.profile.clientCode} · ` : ""}Cliente desde ${formatDate(client.createdAt)}`}
+          actions={
+            <Link href={`/admin/orders/new?clientId=${client.id}`} className={buttonVariants({ variant: "outline" })}>
+              <Plus className="h-4 w-4" /> Nueva orden (Shopper)
+            </Link>
+          }
+        />
+      </div>
+
+      {/* ───── Sección principal: Resumen e Historial de Logística ───── */}
+      <ClientLogisticsPanel
+        clientId={client.id}
+        clientName={client.name}
+        clientCode={clientCode}
+        clientPhone={clientPhone}
+        defaultOrigin={settings.defaultPackageOrigin}
+        activeOrigins={activeOrigins}
+        overview={logistics}
       />
+
+      {/* ───── Datos del perfil, acceso al portal y órdenes Personal Shopper ───── */}
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <Card>
-          <CardContent className="p-6">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Datos personales y dirección de entrega</CardTitle>
+          </CardHeader>
+          <CardContent className="p-6 pt-2">
             <ActionForm action={updateClient.bind(null, client.id)}>
               <ClientFields client={client} />
             </ActionForm>
@@ -52,10 +88,10 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
           />
 
           <Card>
-            <CardHeader><CardTitle>Historial de órdenes</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Historial de órdenes (Shopper)</CardTitle></CardHeader>
             <CardContent>
               {client.clientOrders.length === 0 ? (
-                <p className="py-4 text-sm text-muted-foreground">Este cliente aún no tiene órdenes.</p>
+                <p className="py-4 text-sm text-muted-foreground">Este cliente aún no tiene órdenes de compra.</p>
               ) : (
                 <ul className="divide-y">
                   {client.clientOrders.map((o) => (
@@ -73,10 +109,11 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
               )}
             </CardContent>
           </Card>
+
           <Card>
-            <CardHeader><CardTitle>Zona delicada</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Zona delicada</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm text-muted-foreground">
-              <p>Archivar oculta al cliente de los listados. Sus órdenes y pagos se conservan.</p>
+              <p>Archivar oculta al cliente de los listados. Sus paquetes, órdenes y pagos se conservan.</p>
               <ActionButton
                 action={archiveClient.bind(null, client.id)}
                 confirmMessage={`¿Archivar a ${client.name}?`}
@@ -89,6 +126,6 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
           </Card>
         </div>
       </div>
-    </>
+    </div>
   );
 }

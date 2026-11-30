@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { ArrowRight, Boxes, MapPin, MessageCircle, Search, ShoppingBag, UserPlus, Users, X } from "lucide-react";
+import Decimal from "decimal.js";
+import { ArrowRight, Boxes, CheckCircle2, MapPin, MessageCircle, Search, UserPlus, Users, X } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ClientPasswordButton } from "@/components/clients/client-password-dialog";
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/ui/pagination";
 import { PageHeader } from "@/components/layout/page-header";
+import { resolvePackageQuote } from "@/lib/package-pricing";
 import { buildWaLink } from "@/lib/whatsapp";
+import { getAllOrigins } from "@/services/origins.service";
 import { formatDate } from "@/lib/utils";
 
 export const metadata = { title: "Clientes" };
@@ -20,6 +23,9 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
   const { q, page: rawPage } = await props.searchParams;
   const term = q?.trim();
   const page = parsePage(rawPage);
+  const numMatch = term?.match(/(?:^|[\s-])(\d{3,6})$/);
+  const clientNumTerm = numMatch ? Number(numMatch[1]) : null;
+
   const where = {
     role: "CLIENT" as const,
     deletedAt: null,
@@ -30,13 +36,14 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
             { email: { contains: term, mode: "insensitive" as const } },
             { phone: { contains: term } },
             { profile: { clientCode: { contains: term, mode: "insensitive" as const } } },
+            ...(clientNumTerm !== null ? [{ profile: { clientNumber: clientNumTerm } }] : []),
             { profile: { nationalId: { contains: term.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "#" } } },
           ],
         }
       : {}),
   };
 
-  const [clients, total, totalAll, withOrders, withActivePackages] = await Promise.all([
+  const [clients, total, totalAll, withActivePackages, withDeliveredPackages, allOrigins] = await Promise.all([
     prisma.user.findMany({
       where,
       orderBy: { name: "asc" },
@@ -47,17 +54,115 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
         _count: {
           select: {
             clientOrders: true,
-            packages: { where: { status: { not: "DELIVERED" } } },
+            packages: true,
           },
         },
-        clientOrders: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+        packages: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { createdAt: true },
+        },
       },
     }),
     prisma.user.count({ where }),
     prisma.user.count({ where: { role: "CLIENT", deletedAt: null } }),
-    prisma.user.count({ where: { role: "CLIENT", deletedAt: null, clientOrders: { some: {} } } }),
     prisma.user.count({ where: { role: "CLIENT", deletedAt: null, packages: { some: { status: { not: "DELIVERED" } } } } }),
+    prisma.user.count({ where: { role: "CLIENT", deletedAt: null, packages: { some: { status: "DELIVERED" } } } }),
+    getAllOrigins(),
   ]);
+
+  // Resumen logístico rápido (activos, entregados, monto activo y monto histórico) para los clientes de esta página
+  const clientIds = clients.map((c) => c.id);
+  type MiniPkg = {
+    clientId: string;
+    status: string;
+    origin: string;
+    weightKg: { toString(): string } | null;
+    volumeAmount?: { toString(): string } | null;
+    lengthCm: { toString(): string } | null;
+    widthCm: { toString(): string } | null;
+    heightCm: { toString(): string } | null;
+    rateUnit?: string | null;
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
+    quotedUsd?: { toString(): string } | null;
+  };
+
+  let pagePackages: MiniPkg[] = [];
+  if (clientIds.length > 0) {
+    try {
+      pagePackages = await prisma.package.findMany({
+        where: { clientId: { in: clientIds } },
+        select: {
+          clientId: true,
+          status: true,
+          origin: true,
+          weightKg: true,
+          volumeAmount: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+          rateUnit: true,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
+          quotedUsd: true,
+        },
+      });
+    } catch {
+      pagePackages = await prisma.package.findMany({
+        where: { clientId: { in: clientIds } },
+        select: {
+          clientId: true,
+          status: true,
+          origin: true,
+          weightKg: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+        },
+      });
+    }
+  }
+
+  const summaryByClient = new Map<
+    string,
+    { activeCount: number; deliveredCount: number; activeUsd: Decimal; deliveredUsd: Decimal }
+  >();
+
+  for (const p of pagePackages) {
+    const cur = summaryByClient.get(p.clientId) ?? {
+      activeCount: 0,
+      deliveredCount: 0,
+      activeUsd: new Decimal(0),
+      deliveredUsd: new Decimal(0),
+    };
+    const quote = resolvePackageQuote(
+      {
+        origin: p.origin,
+        weightKg: p.weightKg?.toString(),
+        volumeAmount: p.volumeAmount?.toString(),
+        lengthCm: p.lengthCm?.toString(),
+        widthCm: p.widthCm?.toString(),
+        heightCm: p.heightCm?.toString(),
+        rateUnit: p.rateUnit,
+        rateCurrency: p.rateCurrency,
+        ratePerKg: p.ratePerKg?.toString(),
+        rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+      },
+      allOrigins,
+    );
+    const usd = quote ? new Decimal(quote.totalUsd) : p.quotedUsd ? new Decimal(p.quotedUsd.toString()) : null;
+    if (p.status === "DELIVERED") {
+      cur.deliveredCount++;
+      if (usd) cur.deliveredUsd = cur.deliveredUsd.plus(usd);
+    } else {
+      cur.activeCount++;
+      if (usd) cur.activeUsd = cur.activeUsd.plus(usd);
+    }
+    summaryByClient.set(p.clientId, cur);
+  }
 
   return (
     <>
@@ -87,22 +192,22 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
         <Card className="transition-all hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="flex items-center justify-between gap-3 p-4">
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Con órdenes</p>
-              <p className="font-display text-2xl font-bold">{withOrders}</p>
+              <p className="text-xs font-medium text-muted-foreground">Con paquetes activos</p>
+              <p className="font-display text-2xl font-bold">{withActivePackages}</p>
             </div>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <ShoppingBag className="h-5 w-5" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand/15 text-brand-strong">
+              <Boxes className="h-5 w-5" />
             </span>
           </CardContent>
         </Card>
         <Card className="transition-all hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="flex items-center justify-between gap-3 p-4">
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Con paquetes activos</p>
-              <p className="font-display text-2xl font-bold">{withActivePackages}</p>
+              <p className="text-xs font-medium text-muted-foreground">Con envíos entregados</p>
+              <p className="font-display text-2xl font-bold">{withDeliveredPackages}</p>
             </div>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand/15 text-brand-strong">
-              <Boxes className="h-5 w-5" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-5 w-5" />
             </span>
           </CardContent>
         </Card>
@@ -115,7 +220,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
           <input
             name="q"
             defaultValue={term ?? ""}
-            placeholder="Buscar por nombre, código (GS-1006), cédula, correo o teléfono…"
+            placeholder="Buscar por nombre, código (GS-1003 / GS-CO-1003), cédula, correo o teléfono…"
             aria-label="Buscar clientes"
             className="h-11 w-full rounded-xl border border-input bg-card pl-10 pr-4 text-sm outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/30"
           />
@@ -137,11 +242,11 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
               <tr>
                 <th className="px-4 py-3.5 font-semibold">Cliente</th>
                 <th className="px-4 py-3.5 font-semibold">Código</th>
-                <th className="px-4 py-3.5 font-semibold">Cédula</th>
                 <th className="px-4 py-3.5 font-semibold">Contacto</th>
                 <th className="px-4 py-3.5 font-semibold">Ubicación</th>
-                <th className="px-4 py-3.5 font-semibold">Actividad</th>
-                <th className="px-4 py-3.5 font-semibold">Última orden</th>
+                <th className="px-4 py-3.5 font-semibold">Paquetes logísticos</th>
+                <th className="px-4 py-3.5 font-semibold">Monto logístico</th>
+                <th className="px-4 py-3.5 font-semibold">Último envío</th>
                 <th className="px-4 py-3.5" />
               </tr>
             </thead>
@@ -159,6 +264,12 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                 const phone = c.profile?.whatsapp ?? c.phone;
                 const waUrl = phone ? buildWaLink(phone, `Hola ${c.name.split(" ")[0]}, te escribimos de tu agente de compras.`) : null;
                 const location = [c.profile?.city, c.profile?.country].filter(Boolean).join(", ");
+                const sum = summaryByClient.get(c.id);
+                const activeCount = sum?.activeCount ?? 0;
+                const deliveredCount = sum?.deliveredCount ?? 0;
+                const activeUsd = sum ? sum.activeUsd.toFixed(2) : "0.00";
+                const deliveredUsd = sum ? sum.deliveredUsd.toFixed(2) : "0.00";
+
                 return (
                   <tr key={c.id} className="group transition-colors hover:bg-muted/40">
                     <td className="px-4 py-3.5">
@@ -170,9 +281,11 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                           <span className="block truncate font-semibold text-foreground group-hover:text-brand-strong">
                             {c.name}
                           </span>
-                          {c.email ? (
-                            <span className="block truncate text-xs text-muted-foreground">{c.email}</span>
-                          ) : null}
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {c.profile?.nationalId ? `${c.profile.nationalId}` : ""}
+                            {c.profile?.nationalId && c.email ? " · " : ""}
+                            {c.email ?? ""}
+                          </span>
                         </span>
                       </Link>
                     </td>
@@ -180,9 +293,6 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                       <span className="inline-flex rounded-md border border-border bg-secondary/80 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
                         {c.profile?.clientCode ?? "—"}
                       </span>
-                    </td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-muted-foreground">
-                      {c.profile?.nationalId ?? "—"}
                     </td>
                     <td className="px-4 py-3.5">
                       {phone ? (
@@ -219,24 +329,42 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={
-                            c._count.clientOrders > 0
-                              ? "inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary"
+                            activeCount > 0
+                              ? "inline-flex items-center rounded-full bg-brand/20 px-2.5 py-0.5 text-xs font-bold text-foreground"
                               : "inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
                           }
                         >
-                          {c._count.clientOrders} {c._count.clientOrders === 1 ? "orden" : "órdenes"}
+                          {activeCount} {activeCount === 1 ? "activo" : "activos"}
                         </span>
-                        {c._count.packages > 0 ? (
-                          <span className="inline-flex items-center rounded-full bg-accent/70 px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">
-                            {c._count.packages} paq.
+                        {deliveredCount > 0 ? (
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                            {deliveredCount} entreg.
                           </span>
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-muted-foreground">
-                      {formatDate(c.clientOrders[0]?.createdAt)}
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      {Number(activeUsd) > 0 || Number(deliveredUsd) > 0 ? (
+                        <div>
+                          {Number(activeUsd) > 0 ? (
+                            <span className="block font-mono text-xs font-bold text-emerald-800">
+                              Actual: ${activeUsd}
+                            </span>
+                          ) : null}
+                          {Number(deliveredUsd) > 0 ? (
+                            <span className="block font-mono text-[11px] text-muted-foreground">
+                              Hist: ${deliveredUsd}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </td>
-                    <td className="px-4 py-3.5 text-right">
+                    <td className="px-4 py-3.5 text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDate(c.packages[0]?.createdAt)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <ClientPasswordButton
                           clientId={c.id}
@@ -248,7 +376,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ q?: s
                           href={`/admin/clients/${c.id}`}
                           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-strong transition-colors hover:bg-accent/50"
                         >
-                          Ver ficha <ArrowRight className="h-3.5 w-3.5" />
+                          Historial / Ficha <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </div>
                     </td>

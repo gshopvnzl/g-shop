@@ -109,9 +109,13 @@ function revalidatePackageViews(orderIds: (string | null | undefined)[] = [], cl
   revalidatePath("/o/[token]", "page"); // seguimiento público de órdenes (cualquier token)
   revalidatePath("/admin");
   revalidatePath("/admin/packages");
+  revalidatePath("/admin/clients");
   revalidatePath("/bodega");
   revalidatePath("/bodega/paquetes");
-  if (clientId) revalidatePath(`/bodega/clientes/${clientId}`);
+  if (clientId) {
+    revalidatePath(`/bodega/clientes/${clientId}`);
+    revalidatePath(`/admin/clients/${clientId}`);
+  }
   for (const id of new Set(orderIds.filter(Boolean) as string[])) revalidatePath(`/admin/orders/${id}`);
 }
 
@@ -430,7 +434,10 @@ export async function bulkUpdatePackageStatus(input: { ids: string[]; status: Pa
     });
 
     revalidatePackageViews(result.orderIds);
-    for (const id of new Set(result.clientIds)) revalidatePath(`/bodega/clientes/${id}`);
+    for (const id of new Set(result.clientIds)) {
+      revalidatePath(`/bodega/clientes/${id}`);
+      revalidatePath(`/admin/clients/${id}`);
+    }
     return { updated: result.updated, skipped: result.skipped };
   });
 }
