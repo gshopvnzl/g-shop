@@ -39,10 +39,10 @@ describe("registro de paquete (bodega / admin por código de cliente)", () => {
     expect(packageSchema.safeParse(base).success).toBe(false);
     expect(packageSchema.safeParse({ ...base, clientId: "", clientCode: "" }).success).toBe(false);
   });
-  it("exige peso y medidas al recibir, pero no en «Por recibir»", () => {
+  it("permite registrar paquetes sin peso ni dimensiones en cualquier estado", () => {
     const noMeasures = { trackingCode: "TBA123456", shipmentType: "SEA", clientCode: "1042" };
-    expect(packageSchema.safeParse(noMeasures).success).toBe(false);
-    expect(packageSchema.safeParse({ ...noMeasures, initialStatus: "IN_TRANSIT" }).success).toBe(false);
+    expect(packageSchema.safeParse(noMeasures).success).toBe(true);
+    expect(packageSchema.safeParse({ ...noMeasures, initialStatus: "IN_TRANSIT" }).success).toBe(true);
     const pre = packageSchema.safeParse({ ...noMeasures, initialStatus: "PRE_ALERT", weightKg: "", lengthCm: "" });
     expect(pre.success).toBe(true);
     if (pre.success) expect(pre.data.weightKg).toBeUndefined();

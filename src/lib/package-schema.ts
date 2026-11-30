@@ -63,13 +63,7 @@ export const packageSchema = z
     photoUrl: optPhotoUrl,
     photoKey: optPhotoKey,
   })
-  .refine((d) => d.clientId || d.clientCode, { path: ["clientCode"], message: "Indica el código del cliente" })
-  .superRefine((d, ctx) => {
-    if (d.initialStatus === "PRE_ALERT") return;
-    for (const [k, label] of [["weightKg", "El peso"], ["lengthCm", "El largo"], ["widthCm", "El ancho"], ["heightCm", "El alto"]] as const) {
-      if (d[k] === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `${label} es obligatorio` });
-    }
-  });
+  .refine((d) => d.clientId || d.clientCode, { path: ["clientCode"], message: "Indica el código del cliente" });
 
 /** Edición de un paquete ya registrado (sin cambiar cliente ni estado). El peso y las medidas se exigen salvo en «Por recibir» (se comprueba en la acción). */
 export const packageEditSchema = z.object({

@@ -57,21 +57,21 @@ export function PackageReceiveButton({
             <Field label="Número de guía" className="sm:col-span-2">
               <Input name="trackingCode" required defaultValue={row.trackingCode} className="font-mono uppercase" />
             </Field>
-            <Field label="Peso final (kg)">
-              <Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} placeholder="Ej: 1.50" required autoFocus />
+            <Field label="Peso en kg (opcional)">
+              <Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} placeholder="Ej: 1.50" autoFocus />
             </Field>
             <Field label="Cantidad de paquetes">
               <Input name="packageCount" type="number" min={1} max={999} defaultValue={row.packageCount} required />
             </Field>
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-              <Field label="Largo (cm)">
-                <Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} required />
+              <Field label="Largo cm (opcional)">
+                <Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} />
               </Field>
-              <Field label="Ancho (cm)">
-                <Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} required />
+              <Field label="Ancho cm (opcional)">
+                <Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} />
               </Field>
-              <Field label="Alto (cm)">
-                <Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} required />
+              <Field label="Alto cm (opcional)">
+                <Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} />
               </Field>
             </div>
             <Field label="Origen / Almacén">

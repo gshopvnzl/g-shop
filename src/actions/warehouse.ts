@@ -221,10 +221,10 @@ export async function registerPackage(formData: FormData) {
           packageCount: p.packageCount ?? existing?.packageCount ?? 1,
           photoUrl: p.photoUrl ?? existing?.photoUrl ?? null,
           photoKey: p.photoKey ?? existing?.photoKey ?? null,
-          weightKg: p.weightKg ?? null,
-          lengthCm: p.lengthCm ?? null,
-          widthCm: p.widthCm ?? null,
-          heightCm: p.heightCm ?? null,
+          weightKg: p.weightKg ?? existing?.weightKg ?? null,
+          lengthCm: p.lengthCm ?? existing?.lengthCm ?? null,
+          widthCm: p.widthCm ?? existing?.widthCm ?? null,
+          heightCm: p.heightCm ?? existing?.heightCm ?? null,
           shipmentType: p.shipmentType,
           origin,
           orderId,
@@ -385,11 +385,6 @@ export async function updatePackage(packageId: string, formData: FormData) {
     try {
       const result = await prisma.$transaction(async (tx) => {
         const pkg = await tx.package.findUniqueOrThrow({ where: { id: packageId } });
-        if (pkg.status !== "PRE_ALERT") {
-          for (const [k, label] of [["weightKg", "El peso"], ["lengthCm", "El largo"], ["widthCm", "El ancho"], ["heightCm", "El alto"]] as const) {
-            if (p[k] === undefined) throw new AppError("VALIDATION", `${label} es obligatorio (solo «Por recibir» puede ir sin medidas).`);
-          }
-        }
         const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, pkg.clientId, pkg.orderId) : null;
 
         const updated = await tx.package.update({
@@ -612,10 +607,6 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
   return safe(async () => {
     const actor = await requireRole(WAREHOUSE_ROLES);
     const p = packageEditSchema.parse(formToObject(formData));
-
-    for (const [k, label] of [["weightKg", "El peso"], ["lengthCm", "El largo"], ["widthCm", "El ancho"], ["heightCm", "El alto"]] as const) {
-      if (p[k] === undefined) throw new AppError("VALIDATION", `${label} es obligatorio para marcar el paquete como recibido.`);
-    }
 
     try {
       const result = await prisma.$transaction(async (tx) => {

@@ -29,7 +29,6 @@ export function PackageForm({
   const [origin, setOrigin] = useState<PackageOrigin>(defaultOrigin);
   const [code, setCode] = useState("");
   const [resetKey, setResetKey] = useState(0); // reinicia el selector de orden tras cada registro
-  const needsMeasures = initial !== "PRE_ALERT";
   const first = useRef<HTMLInputElement>(null);
 
   return (
@@ -78,7 +77,7 @@ export function PackageForm({
             {origins.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
           </Select>
         </Field>
-        <Field label="Estado al registrar" hint={needsMeasures ? "Elige dónde se encuentra el paquete ahora." : "Compra hecha, aún no llega: peso y medidas se completan al recibirlo."}>
+        <Field label="Estado al registrar" hint="Elige dónde se encuentra el paquete ahora.">
           <Select name="initialStatus" value={initial} onChange={(e) => setInitial(e.target.value)}>
             {(["PRE_ALERT", "RECEIVED_AT_WAREHOUSE", "IN_TRANSIT", "READY_FOR_PICKUP"] as const).map((s) => (
               <option key={s} value={s}>{getPackageStatusLabel(s, origin)}</option>
@@ -86,12 +85,12 @@ export function PackageForm({
           </Select>
         </Field>
 
-        <Field label="Peso (kg)"><Input name="weightKg" inputMode="decimal" required={needsMeasures} placeholder="0.00" /></Field>
+        <Field label="Peso en kg (opcional)"><Input name="weightKg" inputMode="decimal" placeholder="0.00" /></Field>
         <Field label="Llegada estimada (opcional)"><Input name="estimatedArrivalDate" type="date" /></Field>
         <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-          <Field label="Largo (cm)"><Input name="lengthCm" inputMode="decimal" required={needsMeasures} /></Field>
-          <Field label="Ancho (cm)"><Input name="widthCm" inputMode="decimal" required={needsMeasures} /></Field>
-          <Field label="Alto (cm)"><Input name="heightCm" inputMode="decimal" required={needsMeasures} /></Field>
+          <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" /></Field>
+          <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" /></Field>
+          <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" /></Field>
         </div>
         <PackagePhotoField key={`photo-${resetKey}`} />
         <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" className="min-h-[72px]" /></Field>

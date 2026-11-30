@@ -23,7 +23,6 @@ export function PackageEditButton({
 }) {
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState<PackageOrigin>(row.origin);
-  const needsMeasures = row.status !== "PRE_ALERT";
 
   return (
     <>
@@ -59,12 +58,12 @@ export function PackageEditButton({
                 {Object.entries(SHIPMENT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </Select>
             </Field>
-            <Field label="Peso (kg)"><Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} required={needsMeasures} /></Field>
+            <Field label="Peso en kg (opcional)"><Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} /></Field>
             <Field label="Llegada estimada"><Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} /></Field>
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-              <Field label="Largo (cm)"><Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} required={needsMeasures} /></Field>
-              <Field label="Ancho (cm)"><Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} required={needsMeasures} /></Field>
-              <Field label="Alto (cm)"><Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} required={needsMeasures} /></Field>
+              <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} /></Field>
+              <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} /></Field>
+              <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} /></Field>
             </div>
             <PackagePhotoField initialUrl={row.photoUrl} initialKey={row.photoKey} />
             <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" defaultValue={row.notes ?? ""} className="min-h-[72px]" /></Field>
