@@ -18,6 +18,12 @@ function appBaseUrl(): string {
   return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000").replace(/\/$/, "");
 }
 
+export function isEmailConfigured(): boolean {
+  const hasGmail = !!(process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim());
+  const hasResend = !!process.env.RESEND_API_KEY?.trim();
+  return hasGmail || hasResend;
+}
+
 let cachedGmailTransport: Transporter | null = null;
 let cachedGmailKey = "";
 

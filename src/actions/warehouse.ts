@@ -14,7 +14,7 @@ import { packageEditSchema, packageSchema } from "@/lib/package-schema";
 import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, resolvePackageQuote } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
-import { sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
+import { isEmailConfigured, sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
 import { audit } from "@/services/audit.service";
 import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
@@ -328,7 +328,7 @@ export async function registerPackage(formData: FormData) {
       });
 
       revalidatePackageViews([result.pkg.orderId], client.id);
-      void notifyPackagesStatusEmails([result.pkg.id], p.initialStatus);
+      await notifyPackagesStatusEmails([result.pkg.id], p.initialStatus);
       return {
         packageId: result.pkg.id,
         trackingCode: result.pkg.trackingCode,
@@ -441,7 +441,7 @@ export async function bulkUpdatePackageStatus(input: { ids: string[]; status: Pa
       revalidatePath(`/bodega/clientes/${id}`);
       revalidatePath(`/admin/clients/${id}`);
     }
-    if (result.updated > 0) void notifyPackagesStatusEmails(ids, status);
+    if (result.updated > 0) await notifyPackagesStatusEmails(ids, status);
     return { updated: result.updated, skipped: result.skipped };
   });
 }
@@ -734,7 +734,7 @@ export async function deletePackage(packageId: string) {
 
 async function notifyPackagesStatusEmails(packageIds: string[], status: PackageStatus) {
   if (status !== "RECEIVED_AT_WAREHOUSE" && status !== "READY_FOR_PICKUP") return;
-  if (!process.env.RESEND_API_KEY?.trim() || packageIds.length === 0) return;
+  if (!isEmailConfigured() || packageIds.length === 0) return;
   try {
     const [settings, origins, pkgs] = await Promise.all([
       getSettings(),
@@ -758,37 +758,40 @@ async function notifyPackagesStatusEmails(packageIds: string[], status: PackageS
         },
       }),
     ]);
-    for (const p of pkgs) {
-      if (!p.client.email) continue;
-      const originCfg = origins.find((o) => o.code === p.origin);
-      const quote = resolvePackageQuote(
-        {
-          origin: p.origin,
-          weightKg: p.weightKg?.toString(),
-          volumeAmount: p.volumeAmount?.toString(),
-          lengthCm: p.lengthCm?.toString(),
-          widthCm: p.widthCm?.toString(),
-          heightCm: p.heightCm?.toString(),
-          rateUnit: p.rateUnit,
-          rateCurrency: p.rateCurrency,
-          ratePerKg: p.ratePerKg?.toString(),
-          rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
-        },
-        origins,
-      );
-      await sendPackageStatusEmail({
-        to: p.client.email,
-        clientName: p.client.name,
-        businessName: settings.businessName,
-        trackingCode: p.trackingCode,
-        last4: lastFourTracking(p.trackingCode),
-        statusLabel: getPackageStatusLabel(status, p.origin, origins),
-        originLabel: originCfg?.label ?? p.origin,
-        amountFormatted: quote?.formattedTotal ?? null,
-        photoUrl: p.photoUrl,
-        isReadyForPickup: status === "READY_FOR_PICKUP",
-      });
-    }
+    await Promise.allSettled(
+      pkgs
+        .filter((p) => !!p.client.email)
+        .map((p) => {
+          const originCfg = origins.find((o) => o.code === p.origin);
+          const quote = resolvePackageQuote(
+            {
+              origin: p.origin,
+              weightKg: p.weightKg?.toString(),
+              volumeAmount: p.volumeAmount?.toString(),
+              lengthCm: p.lengthCm?.toString(),
+              widthCm: p.widthCm?.toString(),
+              heightCm: p.heightCm?.toString(),
+              rateUnit: p.rateUnit,
+              rateCurrency: p.rateCurrency,
+              ratePerKg: p.ratePerKg?.toString(),
+              rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+            },
+            origins,
+          );
+          return sendPackageStatusEmail({
+            to: p.client.email,
+            clientName: p.client.name,
+            businessName: settings.businessName,
+            trackingCode: p.trackingCode,
+            last4: lastFourTracking(p.trackingCode),
+            statusLabel: getPackageStatusLabel(status, p.origin, origins),
+            originLabel: originCfg?.label ?? p.origin,
+            amountFormatted: quote?.formattedTotal ?? null,
+            photoUrl: p.photoUrl,
+            isReadyForPickup: status === "READY_FOR_PICKUP",
+          });
+        }),
+    );
   } catch (err) {
     console.error("[notifyPackagesStatusEmails]", err);
   }
@@ -847,7 +850,7 @@ export async function updatePackagePaymentStatus(packageId: string, paymentStatu
 
     revalidatePackageViews([result.orderId], result.clientId);
 
-    if (nextStatus === "PAID" && result.client.email && process.env.RESEND_API_KEY?.trim()) {
+    if (nextStatus === "PAID" && result.client.email && isEmailConfigured()) {
       const [settings, origins] = await Promise.all([getSettings(), getAllOrigins()]);
       const quote = resolvePackageQuote(
         {
@@ -864,7 +867,7 @@ export async function updatePackagePaymentStatus(packageId: string, paymentStatu
         },
         origins,
       );
-      void sendPackagePaymentApprovedEmail({
+      await sendPackagePaymentApprovedEmail({
         to: result.client.email,
         clientName: result.client.name,
         businessName: settings.businessName,
@@ -971,6 +974,7 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
         return { clientId: updated.clientId, orderIds: [pkg.orderId, updated.orderId], trackingCode: updated.trackingCode };
       });
       revalidatePackageViews(result.orderIds, result.clientId);
+      await notifyPackagesStatusEmails([packageId], "RECEIVED_AT_WAREHOUSE");
       return { trackingCode: result.trackingCode };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
