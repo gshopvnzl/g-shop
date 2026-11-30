@@ -1,172 +1,193 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Calculator } from "lucide-react";
-import { Field, Input, Select } from "@/components/ui/input";
+import { Field, Input } from "@/components/ui/input";
 import type { OriginOption } from "@/lib/constants";
 import {
-  RATE_CURRENCIES,
   computePackageQuote,
+  computeVolumeFromCm,
   currencySign,
+  defaultUnitForOrigin,
   normalizeRateCurrency,
-  type RateCurrency,
+  normalizeRateUnit,
+  unitShortLabel,
 } from "@/lib/package-pricing";
 
 export function PackageRateCalculator({
   originCode,
   origins,
   defaultWeightKg = "",
-  defaultRatePerKg,
-  defaultRateCurrency,
-  defaultExchangeToUsd,
-  autoFocusWeight = false,
+  defaultVolumeAmount = "",
+  defaultLengthCm = "",
+  defaultWidthCm = "",
+  defaultHeightCm = "",
+  autoFocusMeasure = false,
 }: {
   originCode: string;
   origins: OriginOption[];
   defaultWeightKg?: string | null;
-  defaultRatePerKg?: string | null;
-  defaultRateCurrency?: string | null;
-  defaultExchangeToUsd?: string | null;
-  autoFocusWeight?: boolean;
+  defaultVolumeAmount?: string | null;
+  defaultLengthCm?: string | null;
+  defaultWidthCm?: string | null;
+  defaultHeightCm?: string | null;
+  autoFocusMeasure?: boolean;
 }) {
-  const findOrigin = (code: string) => origins.find((o) => o.code.toUpperCase() === code.toUpperCase());
-  const initialOrigin = findOrigin(originCode);
-
   const [weightKg, setWeightKg] = useState<string>(defaultWeightKg ?? "");
-  const [rateCurrency, setRateCurrency] = useState<RateCurrency>(() =>
-    normalizeRateCurrency(defaultRateCurrency ?? initialOrigin?.rateCurrency, originCode),
-  );
-  const [ratePerKg, setRatePerKg] = useState<string>(
-    defaultRatePerKg ?? initialOrigin?.ratePerKg ?? "",
-  );
-  const [exchangeToUsd, setExchangeToUsd] = useState<string>(
-    defaultExchangeToUsd ?? initialOrigin?.usdExchangeRate ?? (originCode.toUpperCase() === "COLOMBIA" ? "1.08" : "1"),
-  );
-  const [dirtyRate, setDirtyRate] = useState<boolean>(Boolean(defaultRatePerKg));
+  const [volumeAmount, setVolumeAmount] = useState<string>(defaultVolumeAmount ?? "");
+  const [lengthCm, setLengthCm] = useState<string>(defaultLengthCm ?? "");
+  const [widthCm, setWidthCm] = useState<string>(defaultWidthCm ?? "");
+  const [heightCm, setHeightCm] = useState<string>(defaultHeightCm ?? "");
 
-  // Al cambiar el país de origen en el formulario, precarga la moneda y tarifa de ese país (salvo que la hayan editado a mano)
-  useEffect(() => {
-    const cfg = origins.find((o) => o.code.toUpperCase() === originCode.toUpperCase());
-    const nextCurrency = normalizeRateCurrency(cfg?.rateCurrency, originCode);
-    setRateCurrency(nextCurrency);
-    setExchangeToUsd(cfg?.usdExchangeRate ?? (nextCurrency === "EUR" ? "1.08" : "1"));
-    if (!dirtyRate) {
-      setRatePerKg(cfg?.ratePerKg ?? "");
-    }
-  }, [originCode, origins, dirtyRate]);
+  const cfg = origins.find((o) => o.code.toUpperCase() === originCode.toUpperCase());
+  const originLabel = cfg?.label ?? originCode;
+  const rateUnit = normalizeRateUnit(cfg?.rateUnit ?? defaultUnitForOrigin(originCode), originCode);
+  const rateCurrency = normalizeRateCurrency(cfg?.rateCurrency, originCode);
+  const ratePerUnit = cfg?.ratePerKg ?? null;
+  const exchangeToUsd = cfg?.usdExchangeRate ?? (rateCurrency === "EUR" ? "1.08" : "1");
 
   const sign = currencySign(rateCurrency);
+  const uLabel = unitShortLabel(rateUnit);
+
+  const autoVolume =
+    rateUnit !== "KG" ? computeVolumeFromCm(lengthCm, widthCm, heightCm, rateUnit) : null;
+  const autoVolumePlaceholder = autoVolume
+    ? rateUnit === "CBM"
+      ? autoVolume.toFixed(4)
+      : autoVolume.toFixed(2)
+    : rateUnit === "CBM"
+      ? "Ej: 0.1200"
+      : "Ej: 2.50";
+
   const quote = computePackageQuote({
+    rateUnit,
     weightKg,
-    ratePerKg,
+    volumeAmount,
+    lengthCm,
+    widthCm,
+    heightCm,
+    ratePerKg: ratePerUnit,
     rateCurrency,
     exchangeToUsd,
     originCode,
   });
 
-  const rateOnlyPreview =
-    !quote && ratePerKg
-      ? computePackageQuote({
-          weightKg: "1",
-          ratePerKg,
-          rateCurrency,
-          exchangeToUsd,
-          originCode,
-        })
-      : null;
+  const oneUnitPreview = ratePerUnit
+    ? computePackageQuote({
+        rateUnit,
+        weightKg: "1",
+        volumeAmount: "1",
+        ratePerKg: ratePerUnit,
+        rateCurrency,
+        exchangeToUsd,
+        originCode,
+      })
+    : null;
 
   return (
-    <div className="space-y-3 rounded-xl border border-brand/30 bg-accent/25 p-3.5 sm:col-span-2">
+    <div className="space-y-3.5 rounded-xl border border-brand/35 bg-accent/25 p-4 sm:col-span-2">
+      {/* Encabezado con la tarifa general oficial de la bodega seleccionada */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-foreground">
           <Calculator className="h-4 w-4 text-brand-strong" />
-          Peso y tarifa por kilo ({sign} → $)
+          Bodega {originLabel} · Cobro por {rateUnit === "KG" ? "Kilo (kg)" : rateUnit === "CBM" ? "Metro Cúbico (CBM)" : "Pie Cúbico (ft³)"}
         </span>
-        {rateCurrency === "EUR" ? (
-          <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
-            Origen en Euros (€) → cotiza también en Dólares ($)
+
+        {oneUnitPreview ? (
+          <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-900">
+            Tarifa oficial: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
+            {rateCurrency === "EUR" ? ` (≈ $${oneUnitPreview.ratePerUnitUsd} / ${uLabel})` : ""}
           </span>
-        ) : null}
+        ) : (
+          <span className="rounded-md border border-dashed bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
+            Configura la tarifa de {originLabel} en Ajustes
+          </span>
+        )}
       </div>
 
-      <div className={`grid gap-3 ${rateCurrency === "EUR" ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-        <Field label="Peso en kg (opcional)">
+      {/* Campos de medida/peso (todos opcionales) */}
+      <div className={`grid gap-3 ${rateUnit === "KG" ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
+        {rateUnit !== "KG" ? (
+          <Field
+            label={rateUnit === "CBM" ? "Volumen en CBM (opcional)" : "Volumen en Pies Cúbicos ft³ (opcional)"}
+            hint={
+              autoVolume && !volumeAmount.trim()
+                ? `Calculado por medidas: ${autoVolumePlaceholder} ${uLabel}`
+                : "Escríbelo directo o deja que se calcule con Largo × Ancho × Alto."
+            }
+          >
+            <Input
+              name="volumeAmount"
+              inputMode="decimal"
+              value={volumeAmount}
+              onChange={(e) => setVolumeAmount(e.target.value)}
+              placeholder={autoVolumePlaceholder}
+              autoFocus={autoFocusMeasure}
+              className="font-mono"
+            />
+          </Field>
+        ) : null}
+
+        <Field
+          label="Peso en kg (opcional)"
+          className={rateUnit === "KG" ? "sm:col-span-1" : ""}
+        >
           <Input
             name="weightKg"
             inputMode="decimal"
             value={weightKg}
             onChange={(e) => setWeightKg(e.target.value)}
             placeholder="Ej: 0.96"
-            autoFocus={autoFocusWeight}
+            autoFocus={autoFocusMeasure && rateUnit === "KG"}
             className="font-mono"
           />
         </Field>
 
-        <Field label="Moneda">
-          <Select
-            name="rateCurrency"
-            value={rateCurrency}
-            onChange={(e) => {
-              const next = e.target.value as RateCurrency;
-              setRateCurrency(next);
-              if (next === "EUR" && (!exchangeToUsd || exchangeToUsd === "1")) {
-                setExchangeToUsd("1.08");
-              }
-            }}
-          >
-            {RATE_CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-
-        <Field label={`Tarifa por kilo (${sign}/kg)`}>
-          <Input
-            name="ratePerKg"
-            inputMode="decimal"
-            value={ratePerKg}
-            onChange={(e) => {
-              setDirtyRate(true);
-              setRatePerKg(e.target.value);
-            }}
-            placeholder={rateCurrency === "EUR" ? "€0.00" : "$0.00"}
-            className="font-mono"
-          />
-        </Field>
-
-        {rateCurrency === "EUR" ? (
-          <Field label="Tasa (1 € = $ USD)">
-            <Input
-              name="rateExchangeToUsd"
-              inputMode="decimal"
-              value={exchangeToUsd}
-              onChange={(e) => setExchangeToUsd(e.target.value)}
-              placeholder="1.08"
-              className="font-mono"
-            />
-          </Field>
-        ) : (
-          <input type="hidden" name="rateExchangeToUsd" value="1" />
-        )}
+        {rateUnit === "KG" ? (
+          <>
+            <Field label="Largo cm (opcional)">
+              <Input name="lengthCm" inputMode="decimal" value={lengthCm} onChange={(e) => setLengthCm(e.target.value)} className="font-mono" />
+            </Field>
+            <Field label="Ancho cm (opcional)">
+              <Input name="widthCm" inputMode="decimal" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} className="font-mono" />
+            </Field>
+            <Field label="Alto cm (opcional)">
+              <Input name="heightCm" inputMode="decimal" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} className="font-mono" />
+            </Field>
+          </>
+        ) : null}
       </div>
 
+      {rateUnit !== "KG" ? (
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Largo cm (opcional)">
+            <Input name="lengthCm" inputMode="decimal" value={lengthCm} onChange={(e) => setLengthCm(e.target.value)} className="font-mono" />
+          </Field>
+          <Field label="Ancho cm (opcional)">
+            <Input name="widthCm" inputMode="decimal" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} className="font-mono" />
+          </Field>
+          <Field label="Alto cm (opcional)">
+            <Input name="heightCm" inputMode="decimal" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} className="font-mono" />
+          </Field>
+        </div>
+      ) : null}
+
+      {/* Resultado en vivo de la cotización automática */}
       {quote ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50/90 px-3.5 py-2.5 text-sm text-emerald-950">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50/95 px-3.5 py-2.5 text-sm text-emerald-950">
           <div className="font-mono text-xs sm:text-sm">
-            <strong>{quote.weightKg} kg</strong> × <strong>{sign}{quote.ratePerKg}/kg</strong>
+            <strong>{quote.quantity} {quote.unitLabel}</strong> × <strong>{sign}{quote.ratePerUnit}/{quote.unitLabel}</strong>
             {quote.rateCurrency === "EUR" ? (
               <span>
                 {" "}
-                (${quote.ratePerKgUsd}/kg) = <strong>€{quote.sourceTotal}</strong> →
+                (${quote.ratePerUnitUsd}/{quote.unitLabel}) = <strong>€{quote.sourceTotal}</strong> →
               </span>
             ) : (
               <span> =</span>
             )}
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-xs font-medium text-emerald-800">Total a pagar:</span>
-            <span className="font-display text-lg font-bold text-emerald-900">
+            <span className="text-xs font-medium text-emerald-800">Total al cliente:</span>
+            <span className="font-display text-lg font-extrabold text-emerald-900">
               ${quote.totalUsd}
             </span>
             {quote.rateCurrency === "EUR" ? (
@@ -176,19 +197,13 @@ export function PackageRateCalculator({
             ) : null}
           </div>
         </div>
-      ) : rateOnlyPreview ? (
+      ) : oneUnitPreview ? (
         <p className="text-xs text-muted-foreground">
-          Tarifa activa: <strong className="font-mono text-foreground">{sign}{rateOnlyPreview.ratePerKg}/kg</strong>
-          {rateCurrency === "EUR" ? (
-            <> (<strong className="font-mono text-foreground">${rateOnlyPreview.ratePerKgUsd}/kg</strong>)</>
-          ) : null}
-          . Ingresa el peso cuando lo tengas para generar la cotización automática del cliente.
+          {rateUnit === "KG"
+            ? `Al ingresar el peso en kg se calculará automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${rateCurrency === "EUR" ? ` ($${oneUnitPreview.ratePerUnitUsd}/kg)` : ""}.`
+            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a $${oneUnitPreview.ratePerUnit}/${uLabel}.`}
         </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Puedes definir la tarifa fija de este país en <strong>Ajustes → Países / Orígenes</strong> o escribirla aquí directamente.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

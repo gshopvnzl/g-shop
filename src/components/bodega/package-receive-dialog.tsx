@@ -62,25 +62,15 @@ export function PackageReceiveButton({
               originCode={origin}
               origins={origins}
               defaultWeightKg={row.weightKg}
-              defaultRatePerKg={row.ratePerKg}
-              defaultRateCurrency={row.rateCurrency}
-              defaultExchangeToUsd={row.rateExchangeToUsd}
-              autoFocusWeight
+              defaultVolumeAmount={row.volumeAmount}
+              defaultLengthCm={row.lengthCm}
+              defaultWidthCm={row.widthCm}
+              defaultHeightCm={row.heightCm}
+              autoFocusMeasure
             />
             <Field label="Cantidad de paquetes" className="sm:col-span-2">
               <Input name="packageCount" type="number" min={1} max={999} defaultValue={row.packageCount} required />
             </Field>
-            <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-              <Field label="Largo cm (opcional)">
-                <Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} />
-              </Field>
-              <Field label="Ancho cm (opcional)">
-                <Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} />
-              </Field>
-              <Field label="Alto cm (opcional)">
-                <Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} />
-              </Field>
-            </div>
             <Field label="Origen / Almacén">
               <Select name="origin" value={origin} onChange={(e) => setOrigin(e.target.value as PackageOrigin)} required>
                 {origins.map((o) => (

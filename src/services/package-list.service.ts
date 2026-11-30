@@ -71,6 +71,8 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
   } satisfies Prisma.PackageSelect;
 
   type BasePkg = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    volumeAmount?: { toString(): string } | null;
+    rateUnit?: string | null;
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
@@ -86,6 +88,8 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       skip: opts.skip,
       select: {
         ...baseSelect,
+        volumeAmount: true,
+        rateUnit: true,
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
@@ -122,12 +126,21 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     }));
 
     const weightStr = p.weightKg?.toString() ?? null;
+    const volumeStr = p.volumeAmount?.toString() ?? null;
+    const lenStr = p.lengthCm?.toString() ?? null;
+    const widStr = p.widthCm?.toString() ?? null;
+    const heiStr = p.heightCm?.toString() ?? null;
     const ratePerKgStr = p.ratePerKg?.toString() ?? null;
     const rateExStr = p.rateExchangeToUsd?.toString() ?? null;
     const quote = resolvePackageQuote(
       {
         origin: p.origin,
         weightKg: weightStr,
+        volumeAmount: volumeStr,
+        lengthCm: lenStr,
+        widthCm: widStr,
+        heightCm: heiStr,
+        rateUnit: p.rateUnit,
         rateCurrency: p.rateCurrency,
         ratePerKg: ratePerKgStr,
         rateExchangeToUsd: rateExStr,
@@ -154,10 +167,12 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       origin: p.origin,
       shipmentType: p.shipmentType,
       weightKg: weightStr,
-      lengthCm: p.lengthCm?.toString() ?? null,
-      widthCm: p.widthCm?.toString() ?? null,
-      heightCm: p.heightCm?.toString() ?? null,
+      volumeAmount: volumeStr,
+      lengthCm: lenStr,
+      widthCm: widStr,
+      heightCm: heiStr,
       dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
+      rateUnit: p.rateUnit ?? null,
       rateCurrency: p.rateCurrency ?? null,
       ratePerKg: ratePerKgStr,
       rateExchangeToUsd: rateExStr,

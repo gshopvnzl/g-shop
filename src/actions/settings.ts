@@ -192,6 +192,7 @@ export async function deleteWarehouseAddress(id: string) {
 
 const originColorEnum = z.enum(["sky", "rose", "amber", "emerald", "violet", "indigo", "slate"]);
 const originRateCurrencyEnum = z.enum(["USD", "EUR"]);
+const originRateUnitEnum = z.enum(["KG", "CBM", "CUFT"]);
 
 function parseOptionalRate(val: unknown, max: number, label: string): string | null {
   if (val === undefined || val === null) return null;
@@ -247,6 +248,7 @@ export async function createShippingOrigin(formData: FormData) {
         shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
         receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
         clientPrefix: z.any().optional(),
+        rateUnit: originRateUnitEnum.default("KG"),
         rateCurrency: originRateCurrencyEnum.default("USD"),
         ratePerKg: z.any().optional(),
         usdExchangeRate: z.any().optional(),
@@ -263,7 +265,7 @@ export async function createShippingOrigin(formData: FormData) {
     const shortLabel = parsed.shortLabel ?? parsed.label;
     const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
     const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
-    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 10000, "La tarifa por kilo");
+    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 100000, "La tarifa general");
     const usdExchangeRate =
       parsed.rateCurrency === "USD" ? "1" : (parseOptionalRate(parsed.usdExchangeRate, 1000, "La tasa € → $") ?? "1.08");
     const last = await prisma.shippingOrigin.aggregate({ _max: { sortOrder: true } });
@@ -275,6 +277,7 @@ export async function createShippingOrigin(formData: FormData) {
         shortLabel,
         receivedText,
         clientPrefix,
+        rateUnit: parsed.rateUnit,
         rateCurrency: parsed.rateCurrency,
         ratePerKg,
         usdExchangeRate,
@@ -297,6 +300,7 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
         shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
         receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
         clientPrefix: z.any().optional(),
+        rateUnit: originRateUnitEnum.default("KG"),
         rateCurrency: originRateCurrencyEnum.default("USD"),
         ratePerKg: z.any().optional(),
         usdExchangeRate: z.any().optional(),
@@ -308,7 +312,7 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
     const shortLabel = parsed.shortLabel ?? parsed.label;
     const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
     const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
-    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 10000, "La tarifa por kilo");
+    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 100000, "La tarifa general");
     const usdExchangeRate =
       parsed.rateCurrency === "USD" ? "1" : (parseOptionalRate(parsed.usdExchangeRate, 1000, "La tasa € → $") ?? "1.08");
 
@@ -319,6 +323,7 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
         shortLabel,
         receivedText,
         clientPrefix,
+        rateUnit: parsed.rateUnit,
         rateCurrency: parsed.rateCurrency,
         ratePerKg,
         usdExchangeRate,

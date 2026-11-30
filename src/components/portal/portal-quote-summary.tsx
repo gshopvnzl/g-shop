@@ -1,41 +1,46 @@
 import Link from "next/link";
 import Decimal from "decimal.js";
-import { MessageCircle, Receipt } from "lucide-react";
+import { BellRing, MessageCircle } from "lucide-react";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import type { OriginOption } from "@/lib/constants";
 import { lastFourTracking } from "@/lib/package-labels";
 import type { PackageQuote } from "@/lib/package-pricing";
 import { buildWaLink } from "@/lib/whatsapp";
 
-export type QuotedPackageSummaryItem = {
+export type ActivePortalAlertItem = {
   id: string;
   trackingCode: string;
   description: string | null;
+  store: string | null;
   origin: string;
-  quote: PackageQuote;
+  quote: PackageQuote | null;
 };
 
 export function PortalQuoteSummary({
   items,
-  pendingWeightCount = 0,
   clientCode,
   whatsappNumber,
   origins,
 }: {
-  items: QuotedPackageSummaryItem[];
-  pendingWeightCount?: number;
+  items: ActivePortalAlertItem[];
   clientCode: string;
   whatsappNumber: string | null;
   origins?: OriginOption[];
 }) {
   if (items.length === 0) return null;
 
-  const totalUsd = items
-    .reduce((acc, it) => acc.plus(new Decimal(it.quote.totalUsd)), new Decimal(0))
-    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-    .toFixed(2);
+  const quotedItems = items.filter((it): it is ActivePortalAlertItem & { quote: PackageQuote } => it.quote !== null);
+  const pendingItems = items.filter((it) => it.quote === null);
 
-  const eurItems = items.filter((it) => it.quote.rateCurrency === "EUR");
+  const totalUsd =
+    quotedItems.length > 0
+      ? quotedItems
+          .reduce((acc, it) => acc.plus(new Decimal(it.quote.totalUsd)), new Decimal(0))
+          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+          .toFixed(2)
+      : null;
+
+  const eurItems = quotedItems.filter((it) => it.quote.rateCurrency === "EUR");
   const totalEurPart =
     eurItems.length > 0
       ? eurItems
@@ -44,61 +49,76 @@ export function PortalQuoteSummary({
           .toFixed(2)
       : null;
 
-  const lines = items.map(
-    (it) =>
-      `• Guía …${lastFourTracking(it.trackingCode)} (${it.trackingCode}): ${it.quote.weightKg} kg × ${it.quote.sign}${it.quote.ratePerKg}/kg = $${it.quote.totalUsd}${
-        it.quote.rateCurrency === "EUR" ? ` (€${it.quote.sourceTotal})` : ""
-      }`,
-  );
+  const lines = items.map((it) => {
+    const base = `• Guía …${lastFourTracking(it.trackingCode)} (${it.trackingCode})`;
+    if (!it.quote) return `${base}: pendiente de peso/volumen`;
+    return `${base}: ${it.quote.quantity} ${it.quote.unitLabel} × ${it.quote.sign}${it.quote.ratePerUnit}/${it.quote.unitLabel} = $${it.quote.totalUsd}${
+      it.quote.rateCurrency === "EUR" ? ` (€${it.quote.sourceTotal})` : ""
+    }`;
+  });
 
   const waMessage = [
     `Hola, soy el cliente #${clientCode}.`,
-    `Quiero consultar los métodos de pago o enviar comprobante por mi cotización de envío:`,
+    totalUsd
+      ? `Quiero consultar los métodos de pago o enviar comprobante por mis paquetes en bodega:`
+      : `Quiero consultar sobre mi paquete recién registrado en bodega:`,
     ...lines,
-    `Total a pagar: $${totalUsd}${totalEurPart && eurItems.length === items.length ? ` (€${totalEurPart})` : ""}`,
+    ...(totalUsd
+      ? [
+          `Total a pagar: $${totalUsd}${
+            totalEurPart && eurItems.length === quotedItems.length ? ` (€${totalEurPart})` : ""
+          }`,
+        ]
+      : []),
   ].join("\n");
 
   const waUrl = whatsappNumber ? buildWaLink(whatsappNumber, waMessage) : null;
 
   return (
     <section
-      aria-label="Cotización de envío lista"
-      className="rounded-2xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50/90 via-card to-card p-5 shadow-sm sm:p-6"
+      role="region"
+      aria-label="Aviso de paquete y total a pagar"
+      className="relative overflow-hidden rounded-2xl border-2 border-emerald-400/90 bg-gradient-to-br from-emerald-50 via-card to-amber-50/40 p-5 shadow-md sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-900">
-            <Receipt className="h-3.5 w-3.5" /> Cotización de envío lista
+        <div className="space-y-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-sm">
+            <BellRing className="h-3.5 w-3.5" />
+            {items.length === 1 ? "Aviso: Tienes 1 paquete en curso" : `Aviso: Tienes ${items.length} paquetes en curso`}
           </span>
           <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
-            Resumen y total a pagar de tus paquetes
+            {totalUsd ? "Tu paquete ya fue registrado · Revisa tu total a pagar" : "Tu paquete ya fue registrado en bodega"}
           </h2>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Calculado automáticamente según el peso registrado y la tarifa de cada país.
-            {pendingWeightCount > 0
-              ? ` (${pendingWeightCount} ${pendingWeightCount === 1 ? "paquete aún pendiente" : "paquetes aún pendientes"} por pesar).`
+            {totalUsd
+              ? "Cotización calculada automáticamente según la tarifa oficial de la bodega de origen."
+              : "Apenas bodega registre el peso o volumen de tu paquete verás aquí mismo el monto exacto a pagar."}
+            {pendingItems.length > 0 && totalUsd
+              ? ` (${pendingItems.length} ${pendingItems.length === 1 ? "paquete aún por medir/pesar" : "paquetes aún por medir/pesar"}).`
               : ""}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-emerald-300 bg-white px-5 py-3 text-right shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Precio total a pagar
-          </p>
-          <p className="font-display text-2xl font-extrabold tabular-nums text-emerald-800 sm:text-3xl">
-            ${totalUsd}
-          </p>
-          {totalEurPart ? (
-            <p className="font-mono text-xs font-semibold text-amber-800">
-              {eurItems.length === items.length
-                ? `Equivalente origen: €${totalEurPart}`
-                : `Incluye €${totalEurPart} de Colombia`}
+        {totalUsd ? (
+          <div className="rounded-2xl border-2 border-emerald-300 bg-white px-5 py-3 text-right shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+              Total a pagar
             </p>
-          ) : null}
-        </div>
+            <p className="font-display text-2xl font-extrabold tabular-nums text-emerald-700 sm:text-3xl">
+              ${totalUsd}
+            </p>
+            {totalEurPart ? (
+              <p className="font-mono text-xs font-semibold text-amber-800">
+                {eurItems.length === quotedItems.length
+                  ? `Tarifa Colombia: €${totalEurPart}`
+                  : `Incluye €${totalEurPart} (Colombia)`}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
-      <ul className="mt-4 divide-y rounded-xl border bg-card/95 text-sm">
+      <ul className="mt-4 divide-y rounded-xl border bg-card/95 text-sm shadow-sm">
         {items.map((it) => {
           const q = it.quote;
           const last4 = lastFourTracking(it.trackingCode);
@@ -114,21 +134,36 @@ export function PortalQuoteSummary({
                   </span>
                   <OriginBadge origin={it.origin} origins={origins} />
                 </div>
-                <p className="font-mono text-xs text-muted-foreground">
-                  {q.weightKg} kg × {q.sign}{q.ratePerKg}/kg
-                  {q.rateCurrency === "EUR" ? ` ($${q.ratePerKgUsd}/kg)` : ""}
-                </p>
+                {q ? (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {q.quantity} {q.unitLabel} × {q.sign}{q.ratePerUnit}/{q.unitLabel}
+                    {q.rateCurrency === "EUR" ? ` ($${q.ratePerUnitUsd}/${q.unitLabel})` : ""}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Guía <span className="font-mono">{it.trackingCode}</span>
+                    {it.store ? ` · ${it.store}` : ""} · Pendiente por pesar/medir
+                  </p>
+                )}
               </div>
 
               <div className="text-right">
-                <span className="font-display text-base font-bold tabular-nums text-emerald-800">
-                  ${q.totalUsd}
-                </span>
-                {q.rateCurrency === "EUR" ? (
-                  <span className="block font-mono text-xs text-muted-foreground">
-                    €{q.sourceTotal}
+                {q ? (
+                  <>
+                    <span className="font-display text-base font-bold tabular-nums text-emerald-800">
+                      ${q.totalUsd}
+                    </span>
+                    {q.rateCurrency === "EUR" ? (
+                      <span className="block font-mono text-xs text-muted-foreground">
+                        €{q.sourceTotal}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                    Por calcular
                   </span>
-                ) : null}
+                )}
               </div>
             </li>
           );
@@ -138,7 +173,7 @@ export function PortalQuoteSummary({
       {waUrl ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            ¿Listo para pagar o tienes dudas? Escríbenos para consultar los métodos de pago disponibles o enviar tu comprobante.
+            ¿Necesitas consultar los métodos de pago o enviar tu comprobante? Habla directo con un asesor por WhatsApp.
           </p>
           <a
             href={waUrl}

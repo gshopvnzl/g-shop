@@ -27,11 +27,21 @@ export default async function WarehouseClientPage(props: { params: Promise<{ cli
   });
   if (!client) notFound();
 
+  let staffOrigin: string | null = null;
+  try {
+    const meDb = await prisma.user.findUnique({ where: { id: user.id }, select: { warehouseOrigin: true } });
+    staffOrigin = meDb?.warehouseOrigin ?? null;
+  } catch {
+    staffOrigin = null;
+  }
+
   const [rows, settings, origins] = await Promise.all([
     listPackageRows({ clientId: client.id, take: 30 }),
     getSettings(),
     getActiveOrigins(),
   ]);
+  const effectiveDefaultOrigin =
+    staffOrigin && origins.some((o) => o.code === staffOrigin) ? staffOrigin : settings.defaultPackageOrigin;
   const p = client.profile;
 
   return (
@@ -56,7 +66,7 @@ export default async function WarehouseClientPage(props: { params: Promise<{ cli
 
       <Card data-tour="wh-form">
         <CardHeader><CardTitle>Registrar paquete recibido</CardTitle></CardHeader>
-        <CardContent><PackageForm clientId={client.id} defaultOrigin={settings.defaultPackageOrigin} origins={origins} /></CardContent>
+        <CardContent><PackageForm clientId={client.id} defaultOrigin={effectiveDefaultOrigin} origins={origins} /></CardContent>
       </Card>
 
       <section data-tour="wh-table" className="space-y-3">

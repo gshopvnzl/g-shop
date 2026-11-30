@@ -87,11 +87,6 @@ export function PackageForm({
         </Field>
 
         <PackageRateCalculator key={`rate-${resetKey}`} originCode={origin} origins={origins} />
-        <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-          <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" /></Field>
-          <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" /></Field>
-          <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" /></Field>
-        </div>
         <Field label="Llegada estimada (opcional)" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" /></Field>
         <PackagePhotoField key={`photo-${resetKey}`} />
         <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" className="min-h-[72px]" /></Field>

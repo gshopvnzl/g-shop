@@ -86,7 +86,7 @@ export function PackageCard({
     pkg.quote && whatsappNumber
       ? buildWaLink(
           whatsappNumber,
-          `Hola, soy el cliente #${clientCode ?? "—"}. Quiero consultar los métodos de pago o enviar comprobante del paquete ${pkg.trackingCode} (Últ. 4: ${last4}) · ${pkg.quote.weightKg} kg · Total cotizado: $${pkg.quote.totalUsd}${
+          `Hola, soy el cliente #${clientCode ?? "—"}. Quiero consultar los métodos de pago o enviar comprobante del paquete ${pkg.trackingCode} (Últ. 4: ${last4}) · ${pkg.quote.quantity} ${pkg.quote.unitLabel} · Total a pagar: $${pkg.quote.totalUsd}${
             pkg.quote.rateCurrency === "EUR" ? ` (€${pkg.quote.sourceTotal})` : ""
           }`,
         )
@@ -155,8 +155,8 @@ export function PackageCard({
               <Receipt className="h-3.5 w-3.5" /> Cotización de envío
             </p>
             <p className="font-mono text-xs text-emerald-950 sm:text-sm">
-              {pkg.quote.weightKg} kg × {pkg.quote.sign}{pkg.quote.ratePerKg}/kg
-              {pkg.quote.rateCurrency === "EUR" ? ` ($${pkg.quote.ratePerKgUsd}/kg) = €${pkg.quote.sourceTotal}` : ""}
+              {pkg.quote.quantity} {pkg.quote.unitLabel} × {pkg.quote.sign}{pkg.quote.ratePerUnit}/{pkg.quote.unitLabel}
+              {pkg.quote.rateCurrency === "EUR" ? ` ($${pkg.quote.ratePerUnitUsd}/${pkg.quote.unitLabel}) = €${pkg.quote.sourceTotal}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

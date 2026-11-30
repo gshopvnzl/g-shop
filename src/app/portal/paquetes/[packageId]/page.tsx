@@ -32,6 +32,8 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   } satisfies Prisma.PackageSelect;
 
   type DetailRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    volumeAmount?: { toString(): string } | null;
+    rateUnit?: string | null;
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
@@ -45,6 +47,8 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
       where: { id: packageId, clientId: me.id },
       select: {
         ...baseSelect,
+        volumeAmount: true,
+        rateUnit: true,
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
@@ -72,6 +76,11 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
     {
       origin: p.origin,
       weightKg: weightStr,
+      volumeAmount: p.volumeAmount?.toString(),
+      lengthCm: p.lengthCm?.toString(),
+      widthCm: p.widthCm?.toString(),
+      heightCm: p.heightCm?.toString(),
+      rateUnit: p.rateUnit,
       rateCurrency: p.rateCurrency,
       ratePerKg: p.ratePerKg?.toString(),
       rateExchangeToUsd: p.rateExchangeToUsd?.toString(),

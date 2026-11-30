@@ -54,6 +54,7 @@ export const packageSchema = z
     /** Orden a la que se vincula el paquete (opcional): paquete independiente si falta. */
     orderId: z.preprocess(empty, z.string().min(1).optional()),
     weightKg: optDims(2000, "Peso fuera de rango"),
+    volumeAmount: optDims(5000, "Volumen fuera de rango"),
     lengthCm: optDims(1000, "Largo fuera de rango"),
     widthCm: optDims(1000, "Ancho fuera de rango"),
     heightCm: optDims(1000, "Alto fuera de rango"),
@@ -80,6 +81,7 @@ export const packageEditSchema = z.object({
   origin: originCode,
   orderId: z.preprocess(empty, z.string().min(1).optional()),
   weightKg: optDims(2000, "Peso fuera de rango"),
+  volumeAmount: optDims(5000, "Volumen fuera de rango"),
   lengthCm: optDims(1000, "Largo fuera de rango"),
   widthCm: optDims(1000, "Ancho fuera de rango"),
   heightCm: optDims(1000, "Alto fuera de rango"),

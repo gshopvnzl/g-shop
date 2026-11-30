@@ -44,6 +44,11 @@ export default async function PortalPage(props: { params: Promise<{ token: strin
         {
           origin: p.origin,
           weightKg: weightStr,
+          volumeAmount: p.volumeAmount?.toString(),
+          lengthCm: p.lengthCm?.toString(),
+          widthCm: p.widthCm?.toString(),
+          heightCm: p.heightCm?.toString(),
+          rateUnit: p.rateUnit,
           rateCurrency: p.rateCurrency,
           ratePerKg: p.ratePerKg?.toString(),
           rateExchangeToUsd: p.rateExchangeToUsd?.toString(),

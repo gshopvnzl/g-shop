@@ -8,7 +8,7 @@ import { logout } from "@/actions/auth";
 import { LogisticsIllustration } from "@/components/auth/logistics-illustration";
 import { PackageCard, type ClientPackage } from "@/components/portal/package-card";
 import { PackageFilters } from "@/components/portal/package-filters";
-import { PortalQuoteSummary, type QuotedPackageSummaryItem } from "@/components/portal/portal-quote-summary";
+import { PortalQuoteSummary, type ActivePortalAlertItem } from "@/components/portal/portal-quote-summary";
 import { PreAlertButton } from "@/components/portal/pre-alert-form";
 import { PreAlertsSection, type PreAlertItem } from "@/components/portal/pre-alerts-section";
 import { RecentUpdates, type RecentUpdateItem } from "@/components/portal/recent-updates";
@@ -125,6 +125,8 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
   } satisfies Prisma.PackageSelect;
 
   type PortalPkgRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    volumeAmount?: { toString(): string } | null;
+    rateUnit?: string | null;
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
@@ -141,9 +143,10 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         orderBy: { createdAt: "desc" },
         take: PAGE_SIZE,
         skip: (page - 1) * PAGE_SIZE,
-        // `notes` (observaciones internas de bodega) NO se selecciona
         select: {
           ...baseSelect,
+          volumeAmount: true,
+          rateUnit: true,
           rateCurrency: true,
           ratePerKg: true,
           rateExchangeToUsd: true,
@@ -174,13 +177,19 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     ]);
   }
 
-  // Paquetes activos (no entregados) del cliente para armar su resumen total de cotización arriba
+  // Paquetes activos (no entregados ni pre-alerta) para mostrar el AVISO inmediato de paquete + total a pagar
   type ActiveForQuoteRow = {
     id: string;
     trackingCode: string;
     description: string | null;
+    store: string | null;
     origin: string;
     weightKg: { toString(): string } | null;
+    volumeAmount?: { toString(): string } | null;
+    lengthCm: { toString(): string } | null;
+    widthCm: { toString(): string } | null;
+    heightCm: { toString(): string } | null;
+    rateUnit?: string | null;
     rateCurrency?: string | null;
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
@@ -195,8 +204,14 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         id: true,
         trackingCode: true,
         description: true,
+        store: true,
         origin: true,
         weightKg: true,
+        volumeAmount: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
+        rateUnit: true,
         rateCurrency: true,
         ratePerKg: true,
         rateExchangeToUsd: true,
@@ -207,37 +222,42 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       where: { clientId: me.id, status: { notIn: ["DELIVERED", "PRE_ALERT"] } },
       orderBy: { createdAt: "desc" },
       take: 100,
-      select: { id: true, trackingCode: true, description: true, origin: true, weightKg: true },
+      select: {
+        id: true,
+        trackingCode: true,
+        description: true,
+        store: true,
+        origin: true,
+        weightKg: true,
+        lengthCm: true,
+        widthCm: true,
+        heightCm: true,
+      },
     });
   }
 
-  const quotedSummaryItems: QuotedPackageSummaryItem[] = [];
-  let pendingWeightCount = 0;
-  for (const ap of activeForQuote) {
-    if (!ap.weightKg) {
-      pendingWeightCount++;
-      continue;
-    }
-    const q = resolvePackageQuote(
+  const alertItems: ActivePortalAlertItem[] = activeForQuote.map((ap) => ({
+    id: ap.id,
+    trackingCode: ap.trackingCode,
+    description: ap.description,
+    store: ap.store,
+    origin: ap.origin,
+    quote: resolvePackageQuote(
       {
         origin: ap.origin,
-        weightKg: ap.weightKg.toString(),
+        weightKg: ap.weightKg?.toString(),
+        volumeAmount: ap.volumeAmount?.toString(),
+        lengthCm: ap.lengthCm?.toString(),
+        widthCm: ap.widthCm?.toString(),
+        heightCm: ap.heightCm?.toString(),
+        rateUnit: ap.rateUnit,
         rateCurrency: ap.rateCurrency,
         ratePerKg: ap.ratePerKg?.toString(),
         rateExchangeToUsd: ap.rateExchangeToUsd?.toString(),
       },
       allOrigins,
-    );
-    if (q) {
-      quotedSummaryItems.push({
-        id: ap.id,
-        trackingCode: ap.trackingCode,
-        description: ap.description,
-        origin: ap.origin,
-        quote: q,
-      });
-    }
-  }
+    ),
+  }));
 
   const list: ClientPackage[] = pkgs.map((p) => {
     const weightStr = p.weightKg?.toString() ?? null;
@@ -245,6 +265,11 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       {
         origin: p.origin,
         weightKg: weightStr,
+        volumeAmount: p.volumeAmount?.toString(),
+        lengthCm: p.lengthCm?.toString(),
+        widthCm: p.widthCm?.toString(),
+        heightCm: p.heightCm?.toString(),
+        rateUnit: p.rateUnit,
         rateCurrency: p.rateCurrency,
         ratePerKg: p.ratePerKg?.toString(),
         rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
@@ -382,8 +407,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
 
       {/* ───── Cotización automática lista + Precio total a pagar + Botón al asesor por WhatsApp ───── */}
       <PortalQuoteSummary
-        items={quotedSummaryItems}
-        pendingWeightCount={pendingWeightCount}
+        items={alertItems}
         clientCode={clientCode}
         whatsappNumber={settings.whatsappNumber}
         origins={origins}

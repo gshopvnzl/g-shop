@@ -1,17 +1,51 @@
-// Motor puro de cotización por peso (Decimal.js, sin Prisma ni Next).
-// Soporta tarifas en $ (USD) y € (EUR, ej. Colombia) con conversión automática a $ (USD).
+// Motor puro de cotización general por bodega (Decimal.js, sin Prisma ni Next).
+// Unidades soportadas por bodega:
+// - KG   → Por Kilo (ej. Bodega Colombia en € con conversión a $)
+// - CBM  → Por Metro Cúbico m³ (ej. Bodega China en $)
+// - CUFT → Por Pie Cúbico ft³ (ej. Bodega Estados Unidos en $)
 import Decimal from "decimal.js";
 import type { OriginOption } from "@/lib/constants";
 
 export type RateCurrency = "USD" | "EUR";
+export type RateUnit = "KG" | "CBM" | "CUFT";
 
 export const RATE_CURRENCIES: { code: RateCurrency; sign: string; label: string }[] = [
   { code: "USD", sign: "$", label: "$ Dólares (USD)" },
   { code: "EUR", sign: "€", label: "€ Euros (EUR)" },
 ];
 
+export const RATE_UNITS: { code: RateUnit; short: string; label: string }[] = [
+  { code: "KG", short: "kg", label: "Por Kilo (kg)" },
+  { code: "CBM", short: "CBM", label: "Por Metro Cúbico (CBM)" },
+  { code: "CUFT", short: "ft³", label: "Por Pie Cúbico (ft³)" },
+];
+
+// 1 pie cúbico = (30.48 cm)^3 = 28316.846592 cm³
+const CM3_PER_CUFT = new Decimal("28316.846592");
+const CM3_PER_CBM = new Decimal("1000000");
+
 export function currencySign(currency?: string | null): string {
   return currency?.toUpperCase() === "EUR" ? "€" : "$";
+}
+
+export function unitShortLabel(unit?: string | null): string {
+  const u = unit?.toUpperCase();
+  if (u === "CBM") return "CBM";
+  if (u === "CUFT") return "ft³";
+  return "kg";
+}
+
+export function defaultUnitForOrigin(originCode?: string | null): RateUnit {
+  const c = originCode?.toUpperCase();
+  if (c === "CHINA") return "CBM";
+  if (c === "USA") return "CUFT";
+  return "KG";
+}
+
+export function normalizeRateUnit(unit?: string | null, originCode?: string | null): RateUnit {
+  const u = unit?.toUpperCase();
+  if (u === "KG" || u === "CBM" || u === "CUFT") return u;
+  return defaultUnitForOrigin(originCode);
 }
 
 export function normalizeRateCurrency(currency?: string | null, originCode?: string | null): RateCurrency {
@@ -34,54 +68,94 @@ function parsePosDecimal(val: unknown): Decimal | null {
 
 const r2 = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-export function formatWithSign(amount: string | number, currency?: string | null): string {
-  const num = typeof amount === "number" ? amount : Number(amount);
-  const formatted = Number.isFinite(num)
-    ? new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)
-    : String(amount);
-  return `${currencySign(currency)}${formatted}`;
+/** Calcula el volumen (en CBM o ft³) a partir de largo × ancho × alto en centímetros. */
+export function computeVolumeFromCm(
+  lengthCm: unknown,
+  widthCm: unknown,
+  heightCm: unknown,
+  unit: "CBM" | "CUFT",
+): Decimal | null {
+  const l = parsePosDecimal(lengthCm);
+  const w = parsePosDecimal(widthCm);
+  const h = parsePosDecimal(heightCm);
+  if (!l || !w || !h) return null;
+  const cm3 = l.times(w).times(h);
+  return unit === "CBM" ? cm3.div(CM3_PER_CBM) : cm3.div(CM3_PER_CUFT);
 }
 
 export type PackageQuote = {
-  weightKg: string;
+  rateUnit: RateUnit;
+  unitLabel: string; // "kg" | "CBM" | "ft³"
+  quantity: string;  // cantidad cobrable formateada (ej. "0.96", "0.1250", "2.45")
   rateCurrency: RateCurrency;
-  sign: string;
-  /** Tarifa por kg en la moneda del país (€ o $) */
+  sign: string;      // "$" | "€"
+  /** Tarifa general por unidad en la moneda del país (€ o $) */
+  ratePerUnit: string;
+  /** Tarifa equivalente por unidad en dólares ($) */
+  ratePerUnitUsd: string;
+  /** Compatibilidad con vistas que leen weightKg / ratePerKg / ratePerKgUsd */
+  weightKg: string;
   ratePerKg: string;
-  /** Tarifa equivalente por kg en dólares ($) */
   ratePerKgUsd: string;
-  /** Tasa aplicada hacia USD (1 para USD; ej. 1.08 para EUR → USD) */
   exchangeToUsd: string;
-  /** Subtotal en la moneda de origen (€ o $) */
+  /** Subtotal en moneda de origen (€ o $) */
   sourceTotal: string;
   /** Total final expresado en dólares ($) */
   totalUsd: string;
 };
 
 export function computePackageQuote(input: {
-  weightKg: unknown;
-  ratePerKg: unknown;
+  rateUnit?: string | null;
+  weightKg?: unknown;
+  volumeAmount?: unknown;
+  lengthCm?: unknown;
+  widthCm?: unknown;
+  heightCm?: unknown;
+  ratePerKg?: unknown; // tarifa por unidad (kg, CBM o ft³)
   rateCurrency?: string | null;
   exchangeToUsd?: unknown;
   originCode?: string | null;
 }): PackageQuote | null {
-  const weight = parsePosDecimal(input.weightKg);
   const rate = parsePosDecimal(input.ratePerKg);
-  if (!weight || !rate) return null;
+  if (!rate) return null;
+
+  const unit = normalizeRateUnit(input.rateUnit, input.originCode);
+  let qty: Decimal | null = null;
+  if (unit === "KG") {
+    qty = parsePosDecimal(input.weightKg);
+  } else {
+    qty =
+      parsePosDecimal(input.volumeAmount) ??
+      computeVolumeFromCm(input.lengthCm, input.widthCm, input.heightCm, unit);
+  }
+  if (!qty) return null;
 
   const currency = normalizeRateCurrency(input.rateCurrency, input.originCode);
   const fx = currency === "USD" ? new Decimal(1) : (parsePosDecimal(input.exchangeToUsd) ?? new Decimal(1));
 
-  const sourceTotal = r2(weight.times(rate));
-  const ratePerKgUsd = currency === "USD" ? r2(rate) : r2(rate.times(fx));
+  const sourceTotal = r2(qty.times(rate));
+  const ratePerUnitUsd = currency === "USD" ? r2(rate) : r2(rate.times(fx));
   const totalUsd = currency === "USD" ? sourceTotal : r2(sourceTotal.times(fx));
 
+  const formattedQty =
+    unit === "CBM"
+      ? qty.toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toString()
+      : qty.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toString();
+
+  const rateStr = rate.toFixed(2);
+  const rateUsdStr = ratePerUnitUsd.toFixed(2);
+
   return {
-    weightKg: weight.toFixed(2).replace(/\.?0+$/, (m) => (m === ".00" ? "" : m)),
+    rateUnit: unit,
+    unitLabel: unitShortLabel(unit),
+    quantity: formattedQty,
     rateCurrency: currency,
     sign: currencySign(currency),
-    ratePerKg: rate.toFixed(2),
-    ratePerKgUsd: ratePerKgUsd.toFixed(2),
+    ratePerUnit: rateStr,
+    ratePerUnitUsd: rateUsdStr,
+    weightKg: formattedQty,
+    ratePerKg: rateStr,
+    ratePerKgUsd: rateUsdStr,
     exchangeToUsd: fx.toFixed(4).replace(/\.?0+$/, "") || "1",
     sourceTotal: sourceTotal.toFixed(2),
     totalUsd: totalUsd.toFixed(2),
@@ -89,26 +163,41 @@ export function computePackageQuote(input: {
 }
 
 /**
- * Resuelve la cotización de un paquete usando primero la tarifa guardada en el paquete
- * y, si el paquete aún no tenía tarifa guardada, la tarifa configurada en Ajustes para su país de origen.
+ * Resuelve la cotización de un paquete usando la tarifa general configurada en Ajustes para esa bodega
+ * (o el snapshot guardado en el paquete si ya fue facturado).
  */
 export function resolvePackageQuote(
   pkg: {
     origin?: string | null;
     weightKg?: unknown;
+    volumeAmount?: unknown;
+    lengthCm?: unknown;
+    widthCm?: unknown;
+    heightCm?: unknown;
+    rateUnit?: string | null;
     rateCurrency?: string | null;
     ratePerKg?: unknown;
     rateExchangeToUsd?: unknown;
   },
-  origins?: Pick<OriginOption, "code" | "rateCurrency" | "ratePerKg" | "usdExchangeRate">[],
+  origins?: Pick<OriginOption, "code" | "rateUnit" | "rateCurrency" | "ratePerKg" | "usdExchangeRate">[],
 ): PackageQuote | null {
   const originCfg = origins?.find((o) => o.code.toUpperCase() === (pkg.origin ?? "").toUpperCase());
-  const ratePerKg = parsePosDecimal(pkg.ratePerKg) ? pkg.ratePerKg : originCfg?.ratePerKg;
-  const rateCurrency = pkg.rateCurrency ?? originCfg?.rateCurrency ?? (pkg.origin?.toUpperCase() === "COLOMBIA" ? "EUR" : "USD");
-  const exchangeToUsd = parsePosDecimal(pkg.rateExchangeToUsd) ? pkg.rateExchangeToUsd : originCfg?.usdExchangeRate;
+  // Siempre prioriza la tarifa general vigente de la bodega en Ajustes si está configurada; si no, usa la guardada
+  const rateUnit = originCfg?.rateUnit ?? pkg.rateUnit ?? defaultUnitForOrigin(pkg.origin);
+  const ratePerKg = parsePosDecimal(originCfg?.ratePerKg) ? originCfg?.ratePerKg : pkg.ratePerKg;
+  const rateCurrency =
+    originCfg?.rateCurrency ?? pkg.rateCurrency ?? (pkg.origin?.toUpperCase() === "COLOMBIA" ? "EUR" : "USD");
+  const exchangeToUsd = parsePosDecimal(originCfg?.usdExchangeRate)
+    ? originCfg?.usdExchangeRate
+    : pkg.rateExchangeToUsd;
 
   return computePackageQuote({
+    rateUnit,
     weightKg: pkg.weightKg,
+    volumeAmount: pkg.volumeAmount,
+    lengthCm: pkg.lengthCm,
+    widthCm: pkg.widthCm,
+    heightCm: pkg.heightCm,
     ratePerKg,
     rateCurrency,
     exchangeToUsd,

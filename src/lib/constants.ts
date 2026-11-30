@@ -11,6 +11,7 @@ export type OriginOption = {
   shortLabel: string;
   receivedText: string;
   clientPrefix?: string | null;
+  rateUnit?: string;
   rateCurrency?: string;
   ratePerKg?: string | null;
   usdExchangeRate?: string;
@@ -138,10 +139,10 @@ export const ORIGIN_COLOR_STYLES: Record<OriginColorKey, { label: string; cls: s
 };
 
 export const DEFAULT_ORIGINS: OriginOption[] = [
-  { code: "USA", label: "Estados Unidos", shortLabel: "USA", receivedText: "En bodega / Aduana USA", clientPrefix: "GS-US", rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "sky" },
-  { code: "CHINA", label: "China", shortLabel: "China", receivedText: "En aduana / China", clientPrefix: "GS-CN", rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "rose" },
-  { code: "COLOMBIA", label: "Colombia", shortLabel: "Colombia", receivedText: "En bodega / Colombia", clientPrefix: "GS-CO", rateCurrency: "EUR", ratePerKg: null, usdExchangeRate: "1.08", color: "amber" },
-  { code: "OTHER", label: "Otro", shortLabel: "Otro", receivedText: "En bodega / Aduana origen", clientPrefix: null, rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "slate" },
+  { code: "USA", label: "Estados Unidos", shortLabel: "USA", receivedText: "En bodega / Aduana USA", clientPrefix: "GS-US", rateUnit: "CUFT", rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "sky" },
+  { code: "CHINA", label: "China", shortLabel: "China", receivedText: "En aduana / China", clientPrefix: "GS-CN", rateUnit: "CBM", rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "rose" },
+  { code: "COLOMBIA", label: "Colombia", shortLabel: "Colombia", receivedText: "En bodega / Colombia", clientPrefix: "GS-CO", rateUnit: "KG", rateCurrency: "EUR", ratePerKg: null, usdExchangeRate: "1.08", color: "amber" },
+  { code: "OTHER", label: "Otro", shortLabel: "Otro", receivedText: "En bodega / Aduana origen", clientPrefix: null, rateUnit: "KG", rateCurrency: "USD", ratePerKg: null, usdExchangeRate: "1", color: "slate" },
 ];
 
 export const PACKAGE_ORIGINS: PackageOrigin[] = DEFAULT_ORIGINS.map((o) => o.code);

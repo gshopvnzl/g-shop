@@ -181,9 +181,14 @@ export function PackageTable({
                     {r.estimatedArrival ? <span className="block text-xs text-muted-foreground">Est. {r.estimatedArrival}</span> : null}
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3.5">
-                    {r.weightKg ? (
+                    {r.weightKg || r.quote ? (
                       <>
-                        {r.weightKg} kg
+                        {r.weightKg ? <span>{r.weightKg} kg</span> : null}
+                        {r.quote && r.quote.rateUnit !== "KG" ? (
+                          <span className="block font-mono text-xs text-foreground">
+                            {r.quote.quantity} {r.quote.unitLabel}
+                          </span>
+                        ) : null}
                         <span className="block text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "sin medidas"}</span>
                         {r.quote ? (
                           <span className="mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
@@ -193,7 +198,7 @@ export function PackageTable({
                         ) : null}
                       </>
                     ) : (
-                      <span className="text-xs text-muted-foreground">Por pesar</span>
+                      <span className="text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "Sin peso / vol."}</span>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3.5">{r.receivedAt ?? <span className="text-xs text-muted-foreground">Aún no llega</span>}</td>

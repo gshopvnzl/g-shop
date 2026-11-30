@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_ORIGINS, type OriginOption } from "@/lib/constants";
+import { defaultUnitForOrigin } from "@/lib/package-pricing";
 
 export type SerializedOrigin = OriginOption & {
   id: string;
@@ -10,7 +11,7 @@ export type SerializedOrigin = OriginOption & {
 
 /**
  * Devuelve todos los orígenes configurados en BD (si aún no hay ninguno, siembra los 4 base).
- * Si la tabla o alguna columna nueva todavía no existe (antes de correr db:upgrade14), cae limpiamente a DEFAULT_ORIGINS.
+ * Si alguna columna nueva todavía no existe (antes de correr db:upgrade14), cae limpiamente a DEFAULT_ORIGINS.
  */
 export const getAllOrigins = cache(async (): Promise<SerializedOrigin[]> => {
   try {
@@ -23,6 +24,7 @@ export const getAllOrigins = cache(async (): Promise<SerializedOrigin[]> => {
           shortLabel: o.shortLabel,
           receivedText: o.receivedText,
           clientPrefix: o.clientPrefix ?? null,
+          rateUnit: o.rateUnit ?? defaultUnitForOrigin(o.code),
           rateCurrency: o.rateCurrency ?? (o.code === "COLOMBIA" ? "EUR" : "USD"),
           ratePerKg: o.ratePerKg ?? null,
           usdExchangeRate: o.usdExchangeRate ?? (o.code === "COLOMBIA" ? "1.08" : "1"),
@@ -41,6 +43,7 @@ export const getAllOrigins = cache(async (): Promise<SerializedOrigin[]> => {
       shortLabel: r.shortLabel,
       receivedText: r.receivedText,
       clientPrefix: r.clientPrefix ?? null,
+      rateUnit: r.rateUnit || defaultUnitForOrigin(r.code),
       rateCurrency: r.rateCurrency || (r.code === "COLOMBIA" ? "EUR" : "USD"),
       ratePerKg: r.ratePerKg ? r.ratePerKg.toString() : null,
       usdExchangeRate: r.usdExchangeRate ? r.usdExchangeRate.toString() : r.code === "COLOMBIA" ? "1.08" : "1",
@@ -56,6 +59,7 @@ export const getAllOrigins = cache(async (): Promise<SerializedOrigin[]> => {
       shortLabel: o.shortLabel,
       receivedText: o.receivedText,
       clientPrefix: o.clientPrefix ?? null,
+      rateUnit: o.rateUnit ?? defaultUnitForOrigin(o.code),
       rateCurrency: o.rateCurrency ?? (o.code === "COLOMBIA" ? "EUR" : "USD"),
       ratePerKg: o.ratePerKg ?? null,
       usdExchangeRate: o.usdExchangeRate ?? (o.code === "COLOMBIA" ? "1.08" : "1"),
@@ -76,6 +80,7 @@ export const getActiveOrigins = cache(async (): Promise<OriginOption[]> => {
     shortLabel: o.shortLabel,
     receivedText: o.receivedText,
     clientPrefix: o.clientPrefix ?? null,
+    rateUnit: o.rateUnit ?? defaultUnitForOrigin(o.code),
     rateCurrency: o.rateCurrency ?? "USD",
     ratePerKg: o.ratePerKg ?? null,
     usdExchangeRate: o.usdExchangeRate ?? "1",

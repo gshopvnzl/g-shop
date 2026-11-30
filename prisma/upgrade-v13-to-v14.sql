@@ -1,24 +1,39 @@
--- Upgrade v13 -> v14:
--- Tarifas por kilo por país ($ USD y € EUR para Colombia con tasa a USD) + cotización automática guardada en Package.
--- Incluye también las sentencias idempotentes de v13 por si se ejecuta de una sola vez en producción.
+-- Upgrade v13 -> v14 (unificado e idempotente):
+-- 1) Prefijos por país + Tarifas generales por bodega:
+--    - Colombia: por Kilo (KG) en Euros (€) con tasa a USD ($)
+--    - China: por Metro Cúbico (CBM) en Dólares ($)
+--    - Estados Unidos: por Pie Cúbico (CUFT / ft³) en Dólares ($)
+-- 2) Bodega asignada por empleado (User.warehouseOrigin) para que al entrar le salga su bodega y tarifa de inmediato
+-- 3) Sub-paquetes (PackagePiece + PackagePieceImage) y campos de cotización en Package
+
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "warehouseOrigin" TEXT;
 
 ALTER TABLE "ShippingOrigin" ADD COLUMN IF NOT EXISTS "clientPrefix" TEXT;
+ALTER TABLE "ShippingOrigin" ADD COLUMN IF NOT EXISTS "rateUnit" TEXT NOT NULL DEFAULT 'KG';
 ALTER TABLE "ShippingOrigin" ADD COLUMN IF NOT EXISTS "rateCurrency" TEXT NOT NULL DEFAULT 'USD';
 ALTER TABLE "ShippingOrigin" ADD COLUMN IF NOT EXISTS "ratePerKg" DECIMAL(10, 2);
 ALTER TABLE "ShippingOrigin" ADD COLUMN IF NOT EXISTS "usdExchangeRate" DECIMAL(12, 6) NOT NULL DEFAULT 1;
 
--- Prefijos iniciales por país (sin pisar los ya editados)
+-- Prefijos iniciales por país (sin pisar los ya personalizados)
 UPDATE "ShippingOrigin" SET "clientPrefix" = 'GS-US' WHERE "code" = 'USA' AND "clientPrefix" IS NULL;
 UPDATE "ShippingOrigin" SET "clientPrefix" = 'GS-CN' WHERE "code" = 'CHINA' AND "clientPrefix" IS NULL;
 UPDATE "ShippingOrigin" SET "clientPrefix" = 'GS-CO' WHERE "code" = 'COLOMBIA' AND "clientPrefix" IS NULL;
 
--- Colombia usa Euros (€) por defecto; los demás usan Dólares ($)
+-- Unidades y monedas por defecto según bodega:
+-- Estados Unidos -> Pie cúbico (CUFT) en $
+UPDATE "ShippingOrigin" SET "rateUnit" = 'CUFT', "rateCurrency" = 'USD' WHERE "code" = 'USA' AND "ratePerKg" IS NULL;
+-- China -> Metro cúbico (CBM) en $
+UPDATE "ShippingOrigin" SET "rateUnit" = 'CBM', "rateCurrency" = 'USD' WHERE "code" = 'CHINA' AND "ratePerKg" IS NULL;
+-- Colombia -> Kilo (KG) en €
 UPDATE "ShippingOrigin"
-SET "rateCurrency" = 'EUR',
+SET "rateUnit" = 'KG',
+    "rateCurrency" = 'EUR',
     "usdExchangeRate" = CASE WHEN "usdExchangeRate" = 1 THEN 1.08 ELSE "usdExchangeRate" END
-WHERE "code" = 'COLOMBIA' AND "rateCurrency" = 'USD' AND "ratePerKg" IS NULL;
+WHERE "code" = 'COLOMBIA' AND "ratePerKg" IS NULL;
 
--- Columnas de cotización en Package
+-- Columnas de cotización y volumen en Package
+ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "volumeAmount" DECIMAL(10, 4);
+ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "rateUnit" TEXT;
 ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "rateCurrency" TEXT;
 ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "ratePerKg" DECIMAL(10, 2);
 ALTER TABLE "Package" ADD COLUMN IF NOT EXISTS "rateExchangeToUsd" DECIMAL(12, 6);

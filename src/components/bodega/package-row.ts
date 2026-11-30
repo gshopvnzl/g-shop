@@ -29,10 +29,12 @@ export type PackageRow = {
   origin: PackageOrigin;
   shipmentType: ShipmentType;
   weightKg: string | null;
+  volumeAmount: string | null;
   lengthCm: string | null;
   widthCm: string | null;
   heightCm: string | null;
   dims: string | null;
+  rateUnit: string | null;
   rateCurrency: string | null;
   ratePerKg: string | null;
   rateExchangeToUsd: string | null;

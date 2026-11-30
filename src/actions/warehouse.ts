@@ -11,7 +11,7 @@ import { nationalIdCandidates } from "@/lib/national-id";
 import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
 import { packageEditSchema, packageSchema } from "@/lib/package-schema";
-import { computePackageQuote, normalizeRateCurrency } from "@/lib/package-pricing";
+import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { audit } from "@/services/audit.service";
 import { getAllOrigins } from "@/services/origins.service";
@@ -176,32 +176,30 @@ async function assertLinkableOrder(tx: Prisma.TransactionClient, orderId: string
   return o.id;
 }
 
-/** Calcula los campos de tarifa/cotización a guardar en Package combinando el formulario y la configuración del país. */
+/** Calcula los campos de tarifa/cotización a guardar en Package tomando la tarifa general de la bodega en Ajustes. */
 async function buildQuoteData(input: {
   origin: string;
   weightKg?: string | null;
-  rateCurrency?: string;
-  ratePerKg?: string;
-  rateExchangeToUsd?: string;
-  fallbackRatePerKg?: string | null;
-  fallbackRateCurrency?: string | null;
-  fallbackExchangeToUsd?: string | null;
+  volumeAmount?: string | null;
+  lengthCm?: string | null;
+  widthCm?: string | null;
+  heightCm?: string | null;
 }) {
   const origins = await getAllOrigins();
   const originCfg = origins.find((o) => o.code.toUpperCase() === input.origin.toUpperCase());
 
-  const rateCurrency = normalizeRateCurrency(
-    input.rateCurrency ?? input.fallbackRateCurrency ?? originCfg?.rateCurrency,
-    input.origin,
-  );
-  const ratePerKg = input.ratePerKg ?? input.fallbackRatePerKg ?? originCfg?.ratePerKg ?? null;
-  const rateExchangeToUsd =
-    rateCurrency === "USD"
-      ? "1"
-      : (input.rateExchangeToUsd ?? input.fallbackExchangeToUsd ?? originCfg?.usdExchangeRate ?? "1.08");
+  const rateUnit = normalizeRateUnit(originCfg?.rateUnit ?? defaultUnitForOrigin(input.origin), input.origin);
+  const rateCurrency = normalizeRateCurrency(originCfg?.rateCurrency, input.origin);
+  const ratePerKg = originCfg?.ratePerKg ?? null;
+  const rateExchangeToUsd = rateCurrency === "USD" ? "1" : (originCfg?.usdExchangeRate ?? "1.08");
 
   const quote = computePackageQuote({
+    rateUnit,
     weightKg: input.weightKg,
+    volumeAmount: input.volumeAmount,
+    lengthCm: input.lengthCm,
+    widthCm: input.widthCm,
+    heightCm: input.heightCm,
     ratePerKg,
     rateCurrency,
     exchangeToUsd: rateExchangeToUsd,
@@ -209,6 +207,7 @@ async function buildQuoteData(input: {
   });
 
   return {
+    rateUnit: ratePerKg ? rateUnit : null,
     rateCurrency: ratePerKg ? rateCurrency : null,
     ratePerKg: ratePerKg ?? null,
     rateExchangeToUsd: ratePerKg ? rateExchangeToUsd : null,
@@ -256,15 +255,17 @@ export async function registerPackage(formData: FormData) {
         }
 
         const effectiveWeight = p.weightKg ?? existing?.weightKg?.toString() ?? null;
+        const effectiveVol = p.volumeAmount ?? existing?.volumeAmount?.toString() ?? null;
+        const effectiveLen = p.lengthCm ?? existing?.lengthCm?.toString() ?? null;
+        const effectiveWid = p.widthCm ?? existing?.widthCm?.toString() ?? null;
+        const effectiveHei = p.heightCm ?? existing?.heightCm?.toString() ?? null;
         const quoteData = await buildQuoteData({
           origin,
           weightKg: effectiveWeight,
-          rateCurrency: p.rateCurrency,
-          ratePerKg: p.ratePerKg,
-          rateExchangeToUsd: p.rateExchangeToUsd,
-          fallbackRatePerKg: existing?.ratePerKg?.toString() ?? null,
-          fallbackRateCurrency: existing?.rateCurrency ?? null,
-          fallbackExchangeToUsd: existing?.rateExchangeToUsd?.toString() ?? null,
+          volumeAmount: effectiveVol,
+          lengthCm: effectiveLen,
+          widthCm: effectiveWid,
+          heightCm: effectiveHei,
         });
 
         const data = {
@@ -276,6 +277,7 @@ export async function registerPackage(formData: FormData) {
           photoUrl: p.photoUrl ?? existing?.photoUrl ?? null,
           photoKey: p.photoKey ?? existing?.photoKey ?? null,
           weightKg: p.weightKg ?? existing?.weightKg ?? null,
+          volumeAmount: p.volumeAmount ?? existing?.volumeAmount ?? null,
           lengthCm: p.lengthCm ?? existing?.lengthCm ?? null,
           widthCm: p.widthCm ?? existing?.widthCm ?? null,
           heightCm: p.heightCm ?? existing?.heightCm ?? null,
@@ -444,9 +446,10 @@ export async function updatePackage(packageId: string, formData: FormData) {
         const quoteData = await buildQuoteData({
           origin: p.origin,
           weightKg: p.weightKg ?? null,
-          rateCurrency: p.rateCurrency,
-          ratePerKg: p.ratePerKg,
-          rateExchangeToUsd: p.rateExchangeToUsd,
+          volumeAmount: p.volumeAmount ?? null,
+          lengthCm: p.lengthCm ?? null,
+          widthCm: p.widthCm ?? null,
+          heightCm: p.heightCm ?? null,
         });
 
         const updated = await tx.package.update({
@@ -463,6 +466,7 @@ export async function updatePackage(packageId: string, formData: FormData) {
             origin: p.origin,
             orderId,
             weightKg: p.weightKg ?? null,
+            volumeAmount: p.volumeAmount ?? null,
             lengthCm: p.lengthCm ?? null,
             widthCm: p.widthCm ?? null,
             heightCm: p.heightCm ?? null,
@@ -682,9 +686,10 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
         const quoteData = await buildQuoteData({
           origin: p.origin,
           weightKg: p.weightKg ?? null,
-          rateCurrency: p.rateCurrency,
-          ratePerKg: p.ratePerKg,
-          rateExchangeToUsd: p.rateExchangeToUsd,
+          volumeAmount: p.volumeAmount ?? null,
+          lengthCm: p.lengthCm ?? null,
+          widthCm: p.widthCm ?? null,
+          heightCm: p.heightCm ?? null,
         });
 
         const updated = await tx.package.update({
@@ -701,6 +706,7 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
             origin: p.origin,
             orderId,
             weightKg: p.weightKg ?? null,
+            volumeAmount: p.volumeAmount ?? null,
             lengthCm: p.lengthCm ?? null,
             widthCm: p.widthCm ?? null,
             heightCm: p.heightCm ?? null,

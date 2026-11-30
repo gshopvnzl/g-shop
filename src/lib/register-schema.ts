@@ -29,6 +29,10 @@ export const staffSchema = z.object({
   lastName: reqStr("El apellido"),
   email: z.string().trim().toLowerCase().email("Correo inválido"),
   password: z.string().min(8, "Mínimo 8 caracteres").max(100),
+  warehouseOrigin: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() !== "" ? v.trim().toUpperCase() : undefined),
+    z.string().regex(/^[A-Z0-9_]{2,24}$/, "Bodega no válida").optional(),
+  ),
 });
 
 const phoneField = z

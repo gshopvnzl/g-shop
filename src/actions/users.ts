@@ -25,9 +25,16 @@ export async function createWarehouseUser(formData: FormData) {
             email: d.email,
             passwordHash: await bcrypt.hash(d.password, 12),
             role: "WAREHOUSE",
+            warehouseOrigin: d.warehouseOrigin ?? null,
           },
         });
-        await audit(tx, { actorId: admin.id, action: "staff.created", entity: "User", entityId: u.id, after: { role: "WAREHOUSE" } });
+        await audit(tx, {
+          actorId: admin.id,
+          action: "staff.created",
+          entity: "User",
+          entityId: u.id,
+          after: { role: "WAREHOUSE", warehouseOrigin: d.warehouseOrigin ?? null },
+        });
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -36,6 +43,33 @@ export async function createWarehouseUser(formData: FormData) {
       throw e;
     }
     revalidatePath("/admin/users");
+  });
+}
+
+export async function updateWarehouseUserOrigin(userId: string, formData: FormData) {
+  return safe(async () => {
+    const admin = await requireAdmin();
+    const raw = formData.get("warehouseOrigin");
+    const warehouseOrigin =
+      typeof raw === "string" && raw.trim() !== ""
+        ? z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,24}$/, "Bodega no válida").parse(raw)
+        : null;
+
+    const u = await prisma.user.findFirst({ where: { id: userId, role: "WAREHOUSE" } });
+    if (!u) throw new AppError("NOT_FOUND", "Empleado no encontrado.");
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { warehouseOrigin } });
+      await audit(tx, {
+        actorId: admin.id,
+        action: "staff.origin_updated",
+        entity: "User",
+        entityId: userId,
+        after: { warehouseOrigin },
+      });
+    });
+    revalidatePath("/admin/users");
+    revalidatePath("/bodega");
   });
 }
 

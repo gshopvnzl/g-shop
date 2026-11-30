@@ -63,15 +63,11 @@ export function PackageEditButton({
               originCode={origin}
               origins={origins}
               defaultWeightKg={row.weightKg}
-              defaultRatePerKg={row.ratePerKg}
-              defaultRateCurrency={row.rateCurrency}
-              defaultExchangeToUsd={row.rateExchangeToUsd}
+              defaultVolumeAmount={row.volumeAmount}
+              defaultLengthCm={row.lengthCm}
+              defaultWidthCm={row.widthCm}
+              defaultHeightCm={row.heightCm}
             />
-            <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-              <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} /></Field>
-              <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} /></Field>
-              <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} /></Field>
-            </div>
             <Field label="Llegada estimada" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} /></Field>
             <PackagePhotoField initialUrl={row.photoUrl} initialKey={row.photoKey} />
             <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" defaultValue={row.notes ?? ""} className="min-h-[72px]" /></Field>
