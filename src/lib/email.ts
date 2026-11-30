@@ -15,7 +15,11 @@ function escapeHtml(s: string): string {
 }
 
 function appBaseUrl(): string {
-  return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000").replace(/\/$/, "");
+  const configured = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
+  if (vercelHost) return `https://${vercelHost.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  return "https://localhost:3000";
 }
 
 export function getEmailConfigStatus(): {
@@ -68,6 +72,7 @@ async function sendEmail(input: {
   to: string;
   subject: string;
   html: string;
+  text: string;
   brandName?: string;
 }): Promise<{ sent: true; provider: "GMAIL" | "RESEND" } | { sent: false; error: string }> {
   const to = input.to.trim();
@@ -81,8 +86,10 @@ async function sendEmail(input: {
     try {
       await gmail.transporter.sendMail({
         from,
+        replyTo: gmail.user,
         to,
         subject: input.subject,
+        text: input.text,
         html: input.html,
       });
       return { sent: true, provider: "GMAIL" };
@@ -114,6 +121,7 @@ async function sendEmail(input: {
         from,
         to: [to],
         subject: input.subject,
+        text: input.text,
         html: input.html,
       }),
     });
@@ -131,18 +139,20 @@ async function sendEmail(input: {
 }
 
 export async function sendTestEmail(to: string, businessName: string) {
-  const brand = escapeHtml(businessName || "Go Shop");
+  const name = businessName || "Go Shop";
+  const brand = escapeHtml(name);
   const portalLink = `${appBaseUrl()}/portal`;
   return sendEmail({
     to,
-    brandName: businessName,
-    subject: `✅ Correo de prueba — ${businessName || "Go Shop"}`,
+    brandName: name,
+    subject: `Correo de prueba - ${name}`,
+    text: `Hola,\n\nEste es un correo de prueba de ${name}. Tus avisos automaticos ya estan funcionando.\n\nAbrir portal: ${portalLink}`,
     html: `
       <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
         <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
-        <h1 style="font-size:20px;margin:0 0 12px;">¡Tus correos automáticos ya funcionan!</h1>
+        <h1 style="font-size:20px;margin:0 0 12px;">Tus correos automáticos ya funcionan</h1>
         <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
-          Este es un correo de prueba enviado desde tu panel de administración. A partir de ahora, tus clientes recibirán avisos cuando sus paquetes lleguen a bodega, estén listos para retiro o se apruebe su pago.
+          Este es un correo de prueba enviado desde tu panel de administración. A partir de ahora, tus clientes recibirán avisos cuando sus paquetes cambien de estado o se apruebe su pago.
         </p>
         <p style="margin:20px 0 0;">
           <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Abrir portal</a>
@@ -173,8 +183,17 @@ export async function sendPackageStatusEmail(input: {
   const portalLink = `${appBaseUrl()}/portal`;
 
   const subject = input.isReadyForPickup
-    ? `📦 Tu paquete …${input.last4} ya está listo para retirar — ${input.businessName || "Go Shop"}`
-    : `📦 Actualización de tu paquete …${input.last4}: ${input.statusLabel}`;
+    ? `Tu paquete ${input.last4} ya esta listo para retirar - ${input.businessName || "Go Shop"}`
+    : `Actualizacion de tu paquete ${input.last4}: ${input.statusLabel}`;
+
+  const text = [
+    `Hola ${input.clientName.split(" ")[0] || "Cliente"},`,
+    "",
+    `Tu envio con guia ${input.trackingCode} (Ult. 4: ${input.last4}) desde ${input.originLabel} ahora se encuentra en estado: ${input.statusLabel}.`,
+    ...(input.amountFormatted ? [`Total a pagar: ${input.amountFormatted}`] : []),
+    "",
+    `Ver mi paquete en el portal: ${portalLink}`,
+  ].join("\n");
 
   const amountRow = input.amountFormatted
     ? `<p style="margin:12px 0;padding:12px 16px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;color:#065f46;font-size:15px;"><strong>Total a pagar:</strong> ${escapeHtml(input.amountFormatted)}</p>`
@@ -200,7 +219,7 @@ export async function sendPackageStatusEmail(input: {
     </p>
   </div>`;
 
-  return sendEmail({ to: input.to, subject, html, brandName: input.businessName });
+  return sendEmail({ to: input.to, subject, text, html, brandName: input.businessName });
 }
 
 export async function sendPackagePaymentApprovedEmail(input: {
@@ -230,10 +249,19 @@ export async function sendPackagePaymentApprovedEmail(input: {
     </p>
   </div>`;
 
+  const text = [
+    `Hola ${input.clientName.split(" ")[0] || "Cliente"},`,
+    "",
+    `Confirmamos el pago de tu paquete ${input.trackingCode} (Ult. 4: ${input.last4})${input.amountFormatted ? ` por ${input.amountFormatted}` : ""}. Quedo marcado como Pagado.`,
+    "",
+    `Ir a mi portal: ${portalLink}`,
+  ].join("\n");
+
   return sendEmail({
     to: input.to,
     brandName: input.businessName,
-    subject: `✅ Pago confirmado · Paquete …${input.last4} — ${input.businessName || "Go Shop"}`,
+    subject: `Pago confirmado - Paquete ${input.last4} (${input.businessName || "Go Shop"})`,
+    text,
     html,
   });
 }
