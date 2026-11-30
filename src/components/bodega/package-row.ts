@@ -1,6 +1,13 @@
 import type { PackageStatus, ShipmentType } from "@prisma/client";
 import type { PackageOrigin } from "@/lib/constants";
 
+export type PackagePieceItem = {
+  id: string;
+  trackingCode: string;
+  description: string | null;
+  images: { id: string; url: string; fileKey: string }[];
+};
+
 /** Fila serializable (solo strings) que viaja del servidor a la tabla/edición de paquetes. */
 export type PackageRow = {
   id: string;
@@ -12,8 +19,10 @@ export type PackageRow = {
   packageCount: number;
   photoUrl: string | null;
   photoKey: string | null;
+  pieces: PackagePieceItem[];
   carrier: string | null;
   clientCode: string;
+  clientNumber?: number | null;
   clientName: string;
   status: PackageStatus;
   origin: PackageOrigin;

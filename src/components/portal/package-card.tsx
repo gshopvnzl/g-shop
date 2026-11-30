@@ -9,6 +9,13 @@ import { PACKAGE_STATUSES } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 import { cn, formatDate } from "@/lib/utils";
 
+export type ClientPackagePiece = {
+  id: string;
+  trackingCode: string;
+  description: string | null;
+  images: { id: string; url: string }[];
+};
+
 export type ClientPackage = {
   id: string;
   trackingCode: string;
@@ -16,6 +23,7 @@ export type ClientPackage = {
   store: string | null;
   packageCount: number;
   photoUrl?: string | null;
+  pieces?: ClientPackagePiece[];
   lotNumber: string | null;
   origin: PackageOrigin;
   status: PackageStatus;
@@ -119,6 +127,56 @@ export function PackageCard({ pkg }: { pkg: ClientPackage }) {
         <Item label="Llegada estimada" value={formatDate(pkg.estimatedArrivalDate)} />
         {pkg.status === "DELIVERED" ? <Item label="Entregado el" value={formatDate(pkg.deliveredDate)} /> : null}
       </dl>
+
+      {pkg.pieces && pkg.pieces.length > 0 ? (
+        <div className="space-y-2.5 border-t pt-3.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Paquetes incluidos ({pkg.pieces.length})
+          </p>
+          <ul className="grid gap-2.5 sm:grid-cols-2">
+            {pkg.pieces.map((pc, idx) => {
+              const pieceLast4 = lastFourTracking(pc.trackingCode);
+              return (
+                <li key={pc.id} className="space-y-2 rounded-xl border bg-muted/25 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-mono text-xs font-semibold break-all">
+                      #{idx + 1} · {pc.trackingCode}
+                    </span>
+                    <span className="rounded bg-primary px-2 py-0.5 font-mono text-[11px] font-bold text-primary-foreground">
+                      Últ. 4: {pieceLast4}
+                    </span>
+                  </div>
+                  {pc.description ? <p className="text-xs text-muted-foreground">{pc.description}</p> : null}
+                  {pc.images.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {pc.images.map((img, imgIdx) => (
+                        <a
+                          key={img.id}
+                          href={img.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Ver foto en grande"
+                          className="group relative h-16 w-16 overflow-hidden rounded-lg border bg-card shadow-sm"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={img.url}
+                            alt={`Foto ${imgIdx + 1} del paquete ${pieceLast4}`}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 font-mono text-[9px] font-bold text-white">
+                            …{pieceLast4}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
     </li>
   );
 }

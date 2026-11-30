@@ -20,6 +20,7 @@ import {
   toggleShippingOrigin,
   toggleWarehouseAddress,
   updateSettings,
+  updateShippingOrigin,
   updateWarehouseAddress,
 } from "@/actions/settings";
 import { WarehouseFields } from "@/components/orders/warehouse-fields";
@@ -62,7 +63,7 @@ export default async function SettingsPage() {
                     {activeOrigins.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
                   </Select>
                 </Field>
-                <Field label="Prefijo del Código de Cliente" hint="Solo afecta a clientes NUEVOS (ej. GS → GS-1042). Los códigos ya asignados no cambian."><Input name="clientCodePrefix" required defaultValue={settings.clientCodePrefix} maxLength={5} className="uppercase" /></Field>
+                <Field label="Prefijo base / Venezuela" hint="Para clientes de Venezuela o sin prefijo por país (ej. GS → GS-1042, GSV → GSV-1042)."><Input name="clientCodePrefix" required defaultValue={settings.clientCodePrefix} maxLength={12} className="font-mono uppercase" /></Field>
                 <Field label="Moneda por defecto"><Select name="defaultCurrency" defaultValue={settings.defaultCurrency}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
                 <Field label="Tarifa por defecto">
                   <div className="flex gap-2">
@@ -82,9 +83,9 @@ export default async function SettingsPage() {
 
         <Card data-tour="set-origins">
           <CardHeader>
-            <CardTitle>Países / Orígenes de paquetes</CardTitle>
+            <CardTitle>Países / Orígenes y Prefijos por país</CardTitle>
             <CardDescription>
-              Agrega o desactiva países de origen (ej. Panamá, España, México). Aparecen al instante en pre-alertas, registro de paquetes y filtros.
+              Configura un prefijo independiente para cada país (ej. Colombia → GSC o GS-CO, Estados Unidos → GSU o GS-US, China → GSCH o GS-CN). Se aplica al crear clientes de ese país, en las direcciones de almacén y al mostrar los paquetes de ese origen.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -92,24 +93,66 @@ export default async function SettingsPage() {
               {origins.map((o) => {
                 const style = ORIGIN_COLOR_STYLES[o.color as OriginColorKey]?.cls ?? ORIGIN_COLOR_STYLES.slate.cls;
                 return (
-                  <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge className={style}>Origen: {o.shortLabel}</Badge>
-                        <span className="font-medium">{o.label}</span>
-                        <span className="font-mono text-xs text-muted-foreground">({o.code})</span>
+                  <li key={o.id} className="space-y-3 p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge className={style}>Origen: {o.shortLabel}</Badge>
+                          <span className="font-medium">{o.label}</span>
+                          <span className="font-mono text-xs text-muted-foreground">({o.code})</span>
+                          {o.clientPrefix ? (
+                            <span className="rounded-md border border-brand/40 bg-accent/70 px-2 py-0.5 font-mono text-xs font-bold text-foreground">
+                              Prefijo: {o.clientPrefix} → {o.clientPrefix}-1001
+                            </span>
+                          ) : (
+                            <span className="rounded-md border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                              Usa prefijo base ({settings.clientCodePrefix})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">Texto en bodega: «{o.receivedText}»</p>
                       </div>
-                      <p className="text-xs text-muted-foreground">Texto en bodega: «{o.receivedText}»</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge className={o.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-muted text-muted-foreground"}>
+                          {o.isActive ? "Activo" : "Oculto"}
+                        </Badge>
+                        <ActionButton action={toggleShippingOrigin.bind(null, o.id)}>{o.isActive ? "Ocultar" : "Activar"}</ActionButton>
+                        <ActionButton action={deleteShippingOrigin.bind(null, o.id)} confirmMessage={`¿Eliminar el origen «${o.label}»?`} variant="ghost" className="text-destructive">
+                          Eliminar
+                        </ActionButton>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge className={o.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-muted text-muted-foreground"}>
-                        {o.isActive ? "Activo" : "Oculto"}
-                      </Badge>
-                      <ActionButton action={toggleShippingOrigin.bind(null, o.id)}>{o.isActive ? "Ocultar" : "Activar"}</ActionButton>
-                      <ActionButton action={deleteShippingOrigin.bind(null, o.id)} confirmMessage={`¿Eliminar el origen «${o.label}»?`} variant="ghost" className="text-destructive">
-                        Eliminar
-                      </ActionButton>
-                    </div>
+
+                    <details className="rounded-lg border bg-muted/30 px-3.5 py-2.5">
+                      <summary className="cursor-pointer text-xs font-semibold text-brand-strong">
+                        Editar prefijo de cliente y datos de {o.label}
+                      </summary>
+                      <div className="mt-3">
+                        <ActionForm action={updateShippingOrigin.bind(null, o.id)} submitLabel="Guardar país">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Prefijo de cliente para este país" hint="Ej: GSC, CO, GS-CO, GSU, MIA, GSCH (vacío = usa el prefijo base).">
+                              <Input name="clientPrefix" defaultValue={o.clientPrefix ?? ""} placeholder={`Ej: ${settings.clientCodePrefix}-${o.code.slice(0, 2)}`} maxLength={12} className="font-mono uppercase" />
+                            </Field>
+                            <Field label="Color del badge">
+                              <Select name="color" defaultValue={o.color}>
+                                {Object.entries(ORIGIN_COLOR_STYLES).map(([k, v]) => (
+                                  <option key={k} value={k}>{v.label}</option>
+                                ))}
+                              </Select>
+                            </Field>
+                            <Field label="Nombre del país">
+                              <Input name="label" required defaultValue={o.label} maxLength={50} />
+                            </Field>
+                            <Field label="Etiqueta corta">
+                              <Input name="shortLabel" defaultValue={o.shortLabel} maxLength={30} />
+                            </Field>
+                            <Field label="Texto al llegar a bodega" className="sm:col-span-2">
+                              <Input name="receivedText" defaultValue={o.receivedText} maxLength={80} />
+                            </Field>
+                          </div>
+                        </ActionForm>
+                      </div>
+                    </details>
                   </li>
                 );
               })}
@@ -122,6 +165,9 @@ export default async function SettingsPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Nombre del país" hint="Ej: Panamá, España, México">
                       <Input name="label" required placeholder="Ej: Panamá" maxLength={50} />
+                    </Field>
+                    <Field label="Prefijo de cliente para este país" hint="Ej: GSP, PA, GS-PA (opcional).">
+                      <Input name="clientPrefix" placeholder="Ej: GS-PA" maxLength={12} className="font-mono uppercase" />
                     </Field>
                     <Field label="Etiqueta corta (opcional)" hint="Cómo sale en el badge «Origen: …».">
                       <Input name="shortLabel" placeholder="Ej: Panamá" maxLength={30} />

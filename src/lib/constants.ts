@@ -10,6 +10,7 @@ export type OriginOption = {
   label: string;
   shortLabel: string;
   receivedText: string;
+  clientPrefix?: string | null;
   color: string;
 };
 
@@ -134,10 +135,10 @@ export const ORIGIN_COLOR_STYLES: Record<OriginColorKey, { label: string; cls: s
 };
 
 export const DEFAULT_ORIGINS: OriginOption[] = [
-  { code: "USA", label: "Estados Unidos", shortLabel: "USA", receivedText: "En bodega / Aduana USA", color: "sky" },
-  { code: "CHINA", label: "China", shortLabel: "China", receivedText: "En aduana / China", color: "rose" },
-  { code: "COLOMBIA", label: "Colombia", shortLabel: "Colombia", receivedText: "En bodega / Colombia", color: "amber" },
-  { code: "OTHER", label: "Otro", shortLabel: "Otro", receivedText: "En bodega / Aduana origen", color: "slate" },
+  { code: "USA", label: "Estados Unidos", shortLabel: "USA", receivedText: "En bodega / Aduana USA", clientPrefix: "GS-US", color: "sky" },
+  { code: "CHINA", label: "China", shortLabel: "China", receivedText: "En aduana / China", clientPrefix: "GS-CN", color: "rose" },
+  { code: "COLOMBIA", label: "Colombia", shortLabel: "Colombia", receivedText: "En bodega / Colombia", clientPrefix: "GS-CO", color: "amber" },
+  { code: "OTHER", label: "Otro", shortLabel: "Otro", receivedText: "En bodega / Aduana origen", clientPrefix: null, color: "slate" },
 ];
 
 export const PACKAGE_ORIGINS: PackageOrigin[] = DEFAULT_ORIGINS.map((o) => o.code);

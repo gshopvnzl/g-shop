@@ -2,13 +2,20 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { AuthSplit } from "@/components/auth/auth-split";
 import { RegisterForm } from "@/components/auth/register-form";
+import { getActiveOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Crear cuenta" };
 
 export default async function RegisterPage() {
-  const settings = await getSettings();
+  const [settings, origins] = await Promise.all([getSettings(), getActiveOrigins()]);
+  const countryOptions = [
+    { country: "Venezuela", prefix: settings.clientCodePrefix },
+    ...origins
+      .filter((o) => o.code !== "OTHER" && o.label.toLowerCase() !== "venezuela")
+      .map((o) => ({ country: o.label, prefix: o.clientPrefix || settings.clientCodePrefix })),
+  ];
   return (
     <AuthSplit businessName={settings.businessName} tagline={settings.tagline} logoUrl={settings.logoUrl} logoDarkUrl={settings.logoDarkUrl} mode="register">
       <div className="space-y-6">
@@ -22,7 +29,7 @@ export default async function RegisterPage() {
           </p>
         </div>
 
-        <RegisterForm />
+        <RegisterForm countryOptions={countryOptions} />
 
         <p className="text-center text-xs text-muted-foreground">
           ¿Ya tienes cuenta?{" "}

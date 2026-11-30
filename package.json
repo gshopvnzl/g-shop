@@ -19,7 +19,8 @@
     "db:upgrade9": "prisma db execute --file prisma/upgrade-v8-to-v9.sql --schema prisma/schema.prisma",
     "db:upgrade10": "prisma db execute --file prisma/upgrade-v9-to-v10.sql --schema prisma/schema.prisma",
     "db:upgrade11": "prisma db execute --file prisma/upgrade-v10-to-v11.sql --schema prisma/schema.prisma",
-    "db:upgrade12": "prisma db execute --file prisma/upgrade-v11-to-v12.sql --schema prisma/schema.prisma"
+    "db:upgrade12": "prisma db execute --file prisma/upgrade-v11-to-v12.sql --schema prisma/schema.prisma",
+    "db:upgrade13": "prisma db execute --file prisma/upgrade-v12-to-v13.sql --schema prisma/schema.prisma"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

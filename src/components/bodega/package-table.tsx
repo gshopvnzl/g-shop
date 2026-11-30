@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
+import { PackagePiecesButton } from "@/components/bodega/package-pieces-dialog";
 import { PackageReceiveButton } from "@/components/bodega/package-receive-dialog";
 import type { PackageRow } from "@/components/bodega/package-row";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
@@ -116,16 +117,25 @@ export function PackageTable({
                   <td className="px-3 py-3"><input type="checkbox" aria-label={`Seleccionar ${r.trackingCode}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
                   <td className="px-3.5 py-3.5">
                     <div className="flex items-start gap-2.5">
-                      {r.photoUrl ? (
+                      {r.photoUrl || r.pieces[0]?.images[0]?.url ? (
                         <a
-                          href={r.photoUrl}
+                          href={r.photoUrl ?? r.pieces[0].images[0].url}
                           target="_blank"
                           rel="noreferrer"
                           title="Ver foto del paquete"
-                          className="shrink-0 overflow-hidden rounded-lg border bg-muted"
+                          className="relative shrink-0 overflow-hidden rounded-lg border bg-muted"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={r.photoUrl} alt={`Foto ${lastFourTracking(r.trackingCode)}`} className="h-11 w-11 object-cover" />
+                          <img
+                            src={r.photoUrl ?? r.pieces[0].images[0].url}
+                            alt={`Foto ${lastFourTracking(r.trackingCode)}`}
+                            className="h-11 w-11 object-cover"
+                          />
+                          {r.pieces.length > 1 ? (
+                            <span className="absolute bottom-0 right-0 rounded-tl bg-black/75 px-1 font-mono text-[9px] font-bold text-white">
+                              +{r.pieces.length - 1}
+                            </span>
+                          ) : null}
                         </a>
                       ) : null}
                       <div className="min-w-0">
@@ -139,6 +149,19 @@ export function PackageTable({
                           {r.packageCount > 1 ? `${r.packageCount} paquetes` : "1 paquete"}
                           {r.store ? ` · ${r.store}` : ""}
                         </span>
+                        {r.pieces.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {r.pieces.map((pc) => (
+                              <span
+                                key={pc.id}
+                                title={`Sub-paquete: ${pc.trackingCode}`}
+                                className="inline-flex items-center gap-1 rounded border border-brand/30 bg-accent/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                              >
+                                …{lastFourTracking(pc.trackingCode)} ({pc.images.length}📷)
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                         {r.description ? <span className="block text-xs text-muted-foreground">{r.description}</span> : null}
                         {r.lotNumber ? <span className="block text-xs text-muted-foreground">Lote {r.lotNumber}</span> : null}
                         {r.orderId && r.orderNumber ? (
@@ -183,6 +206,15 @@ export function PackageTable({
                           setToast({
                             title: "Cambios guardados",
                             description: `Se actualizaron los datos del paquete ${code}.`,
+                          })
+                        }
+                      />
+                      <PackagePiecesButton
+                        row={r}
+                        onChanged={(description) =>
+                          setToast({
+                            title: "Paquetes actualizados",
+                            description,
                           })
                         }
                       />

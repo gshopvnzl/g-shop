@@ -1,11 +1,13 @@
 import type { Prisma, PackageStatus, ShipmentType } from "@prisma/client";
 import type { PackageOrigin } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { buildWaLink } from "@/lib/whatsapp";
 import { PACKAGE_STATUSES } from "@/lib/package-flow";
 import { formatPackageDims } from "@/lib/package-labels";
 import { formatDate } from "@/lib/utils";
-import type { PackageRow } from "@/components/bodega/package-row";
+import { getAllOrigins } from "@/services/origins.service";
+import type { PackagePieceItem, PackageRow } from "@/components/bodega/package-row";
 
 export const parseStatus = (s?: string) => (PACKAGE_STATUSES.includes(s as PackageStatus) ? (s as PackageStatus) : undefined);
 export const parseShipment = (s?: string) => (["AIR", "SEA", "EXPRESS"].includes(s ?? "") ? (s as ShipmentType) : undefined);
@@ -24,12 +26,15 @@ export type PackageListOpts = {
   skip?: number;
 };
 
-function buildPackageWhere(opts: PackageListOpts): Prisma.PackageWhereInput {
+function buildPackageWhere(opts: PackageListOpts, includePiecesSearch = true): Prisma.PackageWhereInput {
   const q = opts.q?.trim();
   // `Order.number` es INT4 en PostgreSQL (máx. 2_147_483_647): un tracking numérico largo no debe consultarse como order.number
   const parsedOrderNum = q && /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : NaN;
   const orderNumberQuery =
     Number.isInteger(parsedOrderNum) && parsedOrderNum > 0 && parsedOrderNum <= 2_147_483_647 ? parsedOrderNum : null;
+  // Permite buscar también por número de cliente aunque tenga otro prefijo por país (ej. "GSC-1003" o "1003")
+  const clientNumMatch = q?.match(/(?:^|[\s-])(\d{3,6})$/);
+  const clientNumberQuery = clientNumMatch ? Number(clientNumMatch[1]) : null;
 
   return {
     ...(opts.status ? { status: opts.status } : {}),
@@ -40,11 +45,13 @@ function buildPackageWhere(opts: PackageListOpts): Prisma.PackageWhereInput {
       ? {
           OR: [
             { trackingCode: { contains: q.toUpperCase() } },
+            ...(includePiecesSearch ? [{ pieces: { some: { trackingCode: { contains: q.toUpperCase() } } } }] : []),
             { lotNumber: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
             { store: { contains: q, mode: "insensitive" } },
             { client: { name: { contains: q, mode: "insensitive" } } },
             { client: { profile: { clientCode: { contains: q, mode: "insensitive" } } } },
+            ...(clientNumberQuery !== null ? [{ client: { profile: { clientNumber: clientNumberQuery } } }] : []),
             ...(orderNumberQuery !== null ? [{ order: { number: orderNumberQuery } }] : []), // buscar por «#10»
           ],
         }
@@ -54,63 +61,114 @@ function buildPackageWhere(opts: PackageListOpts): Prisma.PackageWhereInput {
 
 /** Filas ya serializadas (strings) para la tabla de bodega/admin. Sin datos financieros. */
 export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow[]> {
-  const where = buildPackageWhere(opts);
-  const pkgs = await prisma.package.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: opts.take ?? 50,
-    skip: opts.skip,
-    select: {
-      id: true, clientId: true, trackingCode: true, lotNumber: true, description: true, store: true, packageCount: true, photoUrl: true, photoKey: true, carrier: true,
-      status: true, origin: true, shipmentType: true,
-      weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, receivedAt: true, notes: true,
-      orderId: true, order: { select: { number: true } },
-      client: { select: { name: true, phone: true, profile: { select: { clientCode: true } } } },
-    },
+  const origins = await getAllOrigins();
+
+  const baseSelect = {
+    id: true, clientId: true, trackingCode: true, lotNumber: true, description: true, store: true, packageCount: true, photoUrl: true, photoKey: true, carrier: true,
+    status: true, origin: true, shipmentType: true,
+    weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, receivedAt: true, notes: true,
+    orderId: true, order: { select: { number: true } },
+    client: { select: { name: true, phone: true, profile: { select: { clientCode: true, clientNumber: true } } } },
+  } satisfies Prisma.PackageSelect;
+
+  type BasePkg = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
+  };
+
+  let pkgs: BasePkg[];
+  try {
+    pkgs = await prisma.package.findMany({
+      where: buildPackageWhere(opts, true),
+      orderBy: { createdAt: "desc" },
+      take: opts.take ?? 50,
+      skip: opts.skip,
+      select: {
+        ...baseSelect,
+        pieces: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            trackingCode: true,
+            description: true,
+            images: { orderBy: { position: "asc" }, select: { id: true, url: true, fileKey: true } },
+          },
+        },
+      },
+    });
+  } catch {
+    pkgs = await prisma.package.findMany({
+      where: buildPackageWhere(opts, false),
+      orderBy: { createdAt: "desc" },
+      take: opts.take ?? 50,
+      skip: opts.skip,
+      select: baseSelect,
+    });
+  }
+
+  return pkgs.map((p) => {
+    const rawCode = p.client.profile?.clientCode ?? "—";
+    const clientNumber = p.client.profile?.clientNumber ?? null;
+    const displayCode = formatClientCodeForOrigin(rawCode, clientNumber, p.origin, origins);
+    const pieces: PackagePieceItem[] = (p.pieces ?? []).map((pc) => ({
+      id: pc.id,
+      trackingCode: pc.trackingCode,
+      description: pc.description,
+      images: pc.images,
+    }));
+
+    return {
+      id: p.id,
+      clientId: p.clientId,
+      trackingCode: p.trackingCode,
+      lotNumber: p.lotNumber,
+      description: p.description,
+      store: p.store,
+      packageCount: p.packageCount,
+      photoUrl: p.photoUrl,
+      photoKey: p.photoKey,
+      pieces,
+      carrier: p.carrier,
+      clientCode: displayCode,
+      clientNumber,
+      clientName: p.client.name,
+      status: p.status,
+      origin: p.origin,
+      shipmentType: p.shipmentType,
+      weightKg: p.weightKg?.toString() ?? null,
+      lengthCm: p.lengthCm?.toString() ?? null,
+      widthCm: p.widthCm?.toString() ?? null,
+      heightCm: p.heightCm?.toString() ?? null,
+      dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
+      estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
+      estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
+      receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,
+      notes: p.notes,
+      orderId: p.orderId,
+      orderNumber: p.order?.number ?? null,
+      notifyUrl: p.client.phone
+        ? buildWaLink(
+            p.client.phone,
+            `Hola ${p.client.name.split(" ")[0]}, tu paquete ${p.trackingCode} ya está en Venezuela y listo para retirar. ¡Te esperamos!`,
+          )
+        : null,
+    };
   });
-  return pkgs.map((p) => ({
-    id: p.id,
-    clientId: p.clientId,
-    trackingCode: p.trackingCode,
-    lotNumber: p.lotNumber,
-    description: p.description,
-    store: p.store,
-    packageCount: p.packageCount,
-    photoUrl: p.photoUrl,
-    photoKey: p.photoKey,
-    carrier: p.carrier,
-    clientCode: p.client.profile?.clientCode ?? "—",
-    clientName: p.client.name,
-    status: p.status,
-    origin: p.origin,
-    shipmentType: p.shipmentType,
-    weightKg: p.weightKg?.toString() ?? null,
-    lengthCm: p.lengthCm?.toString() ?? null,
-    widthCm: p.widthCm?.toString() ?? null,
-    heightCm: p.heightCm?.toString() ?? null,
-    dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
-    estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
-    estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
-    receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,
-    notes: p.notes,
-    orderId: p.orderId,
-    orderNumber: p.order?.number ?? null,
-    notifyUrl: p.client.phone
-      ? buildWaLink(
-          p.client.phone,
-          `Hola ${p.client.name.split(" ")[0]}, tu paquete ${p.trackingCode} ya está en Venezuela y listo para retirar. ¡Te esperamos!`,
-        )
-      : null,
-  }));
 }
 
 /** Versión paginada: devuelve filas de la página actual + total real para controles de paginación. */
 export async function listPackageRowsPage(opts: Omit<PackageListOpts, "take" | "skip"> & { page: number; pageSize?: number }) {
   const pageSize = opts.pageSize ?? 50;
-  const where = buildPackageWhere(opts);
+  let countPromise: Promise<number>;
+  try {
+    countPromise = prisma.package.count({ where: buildPackageWhere(opts, true) }).catch(() =>
+      prisma.package.count({ where: buildPackageWhere(opts, false) }),
+    );
+  } catch {
+    countPromise = prisma.package.count({ where: buildPackageWhere(opts, false) });
+  }
   const [rows, total] = await Promise.all([
     listPackageRows({ ...opts, take: pageSize, skip: (opts.page - 1) * pageSize }),
-    prisma.package.count({ where }),
+    countPromise,
   ]);
   return { rows, total };
 }

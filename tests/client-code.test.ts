@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parseClientCode, parseClientNumberOnly, regionCodeForCountry } from "@/lib/client-code";
+import {
+  findOriginPrefixForCountry,
+  formatClientCodeForOrigin,
+  formatPrefixWithNumber,
+  parseClientCode,
+  parseClientNumberOnly,
+  regionCodeForCountry,
+  sanitizeClientPrefix,
+} from "@/lib/client-code";
 import { isValidNationalId, nationalIdCandidates, normalizeNationalId } from "@/lib/national-id";
 
 describe("parseClientCode y códigos regionales", () => {
@@ -32,6 +40,27 @@ describe("parseClientCode y códigos regionales", () => {
   it("rechaza prefijos de otro negocio", () => {
     expect(parseClientCode("XX-1042")).toBeNull();
     expect(parseClientCode("AB-1042", "AB")).toBe("AB-1042");
+  });
+  it("soporta prefijos independientes por país configurados en Ajustes", () => {
+    const origins = [
+      { code: "COLOMBIA", label: "Colombia", shortLabel: "Colombia", clientPrefix: "GSC" },
+      { code: "USA", label: "Estados Unidos", shortLabel: "USA", clientPrefix: "MIA" },
+      { code: "CHINA", label: "China", shortLabel: "China", clientPrefix: "GS-CN" },
+    ];
+    expect(sanitizeClientPrefix(" gsc- ")).toBe("GSC");
+    expect(formatPrefixWithNumber("GSC", 1003)).toBe("GSC-1003");
+    expect(formatPrefixWithNumber("GS-CN", 1003)).toBe("GS-CN-1003");
+    expect(formatClientCodeForOrigin("GS-1003", 1003, "COLOMBIA", origins)).toBe("GSC-1003");
+    expect(formatClientCodeForOrigin("GS-1003", 1003, "USA", origins)).toBe("MIA-1003");
+    expect(formatClientCodeForOrigin("GS-1003", 1003, "CHINA", origins)).toBe("GS-CN-1003");
+    expect(findOriginPrefixForCountry("Colombia", origins)).toBe("GSC");
+    expect(findOriginPrefixForCountry("EE.UU. (Miami)", origins)).toBe("MIA");
+    expect(findOriginPrefixForCountry("China (Guangzhou)", origins)).toBe("GS-CN");
+    // Buscar por cualquier prefijo de país encuentra el mismo número de cliente
+    expect(parseClientNumberOnly("GSC-1003")).toBe(1003);
+    expect(parseClientNumberOnly("MIA 1003")).toBe(1003);
+    expect(parseClientNumberOnly("GS-CN-1003")).toBe(1003);
+    expect(parseClientNumberOnly("V-1234567")).toBeNull();
   });
 });
 

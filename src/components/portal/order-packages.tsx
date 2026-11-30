@@ -16,6 +16,7 @@ export type OrderPackage = {
   description: string | null;
   store: string | null;
   photoUrl?: string | null;
+  pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   origin: PackageOrigin;
   status: PackageStatus;
   shipmentType: ShipmentType;
@@ -79,6 +80,51 @@ export function OrderPackages({ packages, mode }: { packages: OrderPackage[]; mo
                     <div><dt className="text-xs text-muted-foreground">Tipo de envío</dt><dd className="font-medium">{SHIPMENT_LABEL[p.shipmentType]}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">{p.status === "DELIVERED" ? "Entregado el" : "Llegada estimada"}</dt><dd className="font-medium">{formatDate(p.status === "DELIVERED" ? p.deliveredDate : p.estimatedArrivalDate)}</dd></div>
                   </dl>
+                  {p.pieces && p.pieces.length > 0 ? (
+                    <div className="space-y-2 border-t pt-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Paquetes incluidos ({p.pieces.length})
+                      </p>
+                      <ul className="grid gap-2 sm:grid-cols-2">
+                        {p.pieces.map((pc, idx) => {
+                          const pieceLast4 = lastFourTracking(pc.trackingCode);
+                          return (
+                            <li key={pc.id} className="space-y-2 rounded-lg border bg-card p-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <span className="font-mono text-xs font-semibold break-all">
+                                  #{idx + 1} · {pc.trackingCode}
+                                </span>
+                                <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-foreground">
+                                  Últ. 4: {pieceLast4}
+                                </span>
+                              </div>
+                              {pc.description ? <p className="text-xs text-muted-foreground">{pc.description}</p> : null}
+                              {pc.images.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {pc.images.map((img, imgIdx) => (
+                                    <a
+                                      key={img.id}
+                                      href={img.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title="Ver foto en grande"
+                                      className="relative h-14 w-14 overflow-hidden rounded-md border bg-muted"
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img src={img.url} alt={`Foto ${imgIdx + 1} ${pieceLast4}`} className="h-full w-full object-cover" />
+                                      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 font-mono text-[9px] font-bold text-white">
+                                        …{pieceLast4}
+                                      </span>
+                                    </a>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

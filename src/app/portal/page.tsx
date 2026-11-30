@@ -91,7 +91,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
   const q = sp.q?.trim().slice(0, 60);
   const hasFilters = !!(status || shipmentType || origin || l || w || h || weight || q);
 
-  const where: Prisma.PackageWhereInput = {
+  const makeWhere = (includePieces: boolean): Prisma.PackageWhereInput => ({
     clientId: me.id,
     // Sin filtros, evitamos duplicar visualmente las pre-alertas que ya se muestran arriba en «Mis pre-alertas»
     ...(status ? { status } : !hasFilters ? { status: { not: "PRE_ALERT" } } : {}),
@@ -105,33 +105,68 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       ? {
           OR: [
             { trackingCode: { contains: q.toUpperCase() } },
+            ...(includePieces ? [{ pieces: { some: { trackingCode: { contains: q.toUpperCase() } } } }] : []),
             { lotNumber: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
             { store: { contains: q, mode: "insensitive" } },
           ],
         }
       : {}),
+  });
+
+  const baseSelect = {
+    id: true, trackingCode: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
+    weightKg: true, lengthCm: true, widthCm: true, heightCm: true,
+    estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
+    order: { select: { id: true, number: true } }, // orden vinculada (badge «Orden #10»)
+  } satisfies Prisma.PackageSelect;
+
+  type PortalPkgRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
-  const [pkgs, listTotal] = await Promise.all([
-    prisma.package.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-      // `notes` (observaciones internas de bodega) NO se selecciona
-      select: {
-        id: true, trackingCode: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
-        weightKg: true, lengthCm: true, widthCm: true, heightCm: true,
-        estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
-        order: { select: { id: true, number: true } }, // orden vinculada (badge «Orden #10»)
-      },
-    }),
-    prisma.package.count({ where }),
-  ]);
+  let pkgs: PortalPkgRow[];
+  let listTotal: number;
+  try {
+    const whereWithPieces = makeWhere(true);
+    [pkgs, listTotal] = await Promise.all([
+      prisma.package.findMany({
+        where: whereWithPieces,
+        orderBy: { createdAt: "desc" },
+        take: PAGE_SIZE,
+        skip: (page - 1) * PAGE_SIZE,
+        // `notes` (observaciones internas de bodega) NO se selecciona
+        select: {
+          ...baseSelect,
+          pieces: {
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              trackingCode: true,
+              description: true,
+              images: { orderBy: { position: "asc" }, select: { id: true, url: true } },
+            },
+          },
+        },
+      }),
+      prisma.package.count({ where: whereWithPieces }),
+    ]);
+  } catch {
+    const whereFallback = makeWhere(false);
+    [pkgs, listTotal] = await Promise.all([
+      prisma.package.findMany({
+        where: whereFallback,
+        orderBy: { createdAt: "desc" },
+        take: PAGE_SIZE,
+        skip: (page - 1) * PAGE_SIZE,
+        select: baseSelect,
+      }),
+      prisma.package.count({ where: whereFallback }),
+    ]);
+  }
 
   const list: ClientPackage[] = pkgs.map((p) => ({
-    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, lotNumber: p.lotNumber,
+    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,
     origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
     weightKg: p.weightKg?.toString() ?? null,
     dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
@@ -289,7 +324,16 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       <WarehouseAddresses
         addresses={addresses}
         whatsappNumber={settings.whatsappNumber}
-        client={{ code: clientCode, name: fullName, phone: user.phone ?? "", city: profile?.city ?? "", state: profile?.state ?? "", address: profile?.addressLine1 ?? "" }}
+        origins={origins}
+        client={{
+          code: clientCode,
+          clientNumber: profile?.clientNumber ?? null,
+          name: fullName,
+          phone: user.phone ?? "",
+          city: profile?.city ?? "",
+          state: profile?.state ?? "",
+          address: profile?.addressLine1 ?? "",
+        }}
       />
 
       {/* ───── Datos de entrega ───── */}

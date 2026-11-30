@@ -18,8 +18,16 @@ function SectionStep({ step, title }: { step: number; title: string }) {
   );
 }
 
-export function RegisterForm() {
-  const [country, setCountry] = useState<string>("Venezuela");
+export function RegisterForm({
+  countryOptions,
+}: {
+  countryOptions?: { country: string; prefix: string }[];
+}) {
+  const options =
+    countryOptions && countryOptions.length > 0
+      ? countryOptions
+      : CLIENT_REGION_COUNTRIES.map((r) => ({ country: r.country, prefix: r.code === "VE" ? "GS" : `GS-${r.code}` }));
+  const [country, setCountry] = useState<string>(options[0]?.country ?? "Venezuela");
   const isVenezuela = country === "Venezuela";
 
   return (
@@ -38,12 +46,12 @@ export function RegisterForm() {
         <Field
           label="País / Región"
           className="sm:col-span-2"
-          hint="Define el prefijo regional de tu Código de Cliente (ej. Venezuela → GS-VE-…, Colombia → GS-CO-…)."
+          hint="Define el prefijo de tu Código de Cliente según el país configurado."
         >
           <Select name="country" value={country} onChange={(e) => setCountry(e.target.value)} required>
-            {CLIENT_REGION_COUNTRIES.map((r) => (
-              <option key={r.code} value={r.country}>
-                {r.country} ({r.code})
+            {options.map((r) => (
+              <option key={r.country} value={r.country}>
+                {r.country} ({r.prefix})
               </option>
             ))}
           </Select>

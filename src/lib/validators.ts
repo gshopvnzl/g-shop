@@ -153,7 +153,12 @@ export const settingsSchema = z.object({
   tagline: optStr,
   supportPhone: optStr,
   defaultPackageOrigin: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,24}$/, "Origen no válido"),
-  clientCodePrefix: z.string().trim().toUpperCase().regex(/^[A-Z]{2,5}$/, "El prefijo debe tener de 2 a 5 letras"),
+  clientCodePrefix: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .transform((s) => s.replace(/^-+|-+$/g, "").replace(/-+/g, "-"))
+    .refine((s) => /^[A-Z0-9-]{2,12}$/.test(s), "El prefijo debe tener de 2 a 12 letras, números o guiones"),
   whatsappNumber: optPhone,
   defaultCurrency: currencyEnum,
   defaultFeeType: feeTypeEnum,

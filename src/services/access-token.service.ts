@@ -60,16 +60,48 @@ export async function findOrderByToken(token: string) {
     id: true, trackingCode: true, description: true, store: true, photoUrl: true, origin: true, status: true, shipmentType: true,
     weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, receivedAt: true, deliveredDate: true,
   } satisfies Prisma.PackageSelect;
-  let packages = await prisma.package.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, select: pkgSelect });
+
+  type TokenPkgRow = Prisma.PackageGetPayload<{ select: typeof pkgSelect }> & {
+    pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
+  };
+
+  const pkgSelectWithPieces = {
+    ...pkgSelect,
+    pieces: {
+      orderBy: { createdAt: "asc" as const },
+      select: {
+        id: true,
+        trackingCode: true,
+        description: true,
+        images: { orderBy: { position: "asc" as const }, select: { id: true, url: true } },
+      },
+    },
+  };
+
+  let packages: TokenPkgRow[];
   let packagesMode: "linked" | "client" = "linked";
-  if (packages.length === 0) {
-    packagesMode = "client";
-    packages = await prisma.package.findMany({
-      where: { clientId: order.clientId, orderId: null, status: { not: "DELIVERED" } },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: pkgSelect,
-    });
+  try {
+    packages = await prisma.package.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, select: pkgSelectWithPieces });
+    if (packages.length === 0) {
+      packagesMode = "client";
+      packages = await prisma.package.findMany({
+        where: { clientId: order.clientId, orderId: null, status: { not: "DELIVERED" } },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: pkgSelectWithPieces,
+      });
+    }
+  } catch {
+    packages = await prisma.package.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, select: pkgSelect });
+    if (packages.length === 0) {
+      packagesMode = "client";
+      packages = await prisma.package.findMany({
+        where: { clientId: order.clientId, orderId: null, status: { not: "DELIVERED" } },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: pkgSelect,
+      });
+    }
   }
   return { order, packages, packagesMode, tokenId: t.id };
 }

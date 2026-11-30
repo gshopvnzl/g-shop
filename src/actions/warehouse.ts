@@ -14,7 +14,7 @@ import { packageEditSchema, packageSchema } from "@/lib/package-schema";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { audit } from "@/services/audit.service";
 import { getSettings } from "@/services/settings.service";
-import { removeFile } from "@/lib/storage";
+import { IMAGE_STORAGE_URL_RE, STORAGE_KEY_RE, removeFile } from "@/lib/storage";
 
 // ───────────── Búsqueda de clientes ─────────────
 
@@ -432,6 +432,178 @@ export async function updatePackage(packageId: string, formData: FormData) {
       }
       throw e;
     }
+  });
+}
+
+// ───────────── Sub-paquetes adicionales (tracking individual + múltiples fotos) ─────────────
+
+const pieceImageSchema = z.object({
+  url: z.string().trim().regex(IMAGE_STORAGE_URL_RE, "Imagen no válida"),
+  fileKey: z.string().trim().regex(STORAGE_KEY_RE, "Clave de archivo no válida"),
+});
+
+const pieceInputSchema = z.object({
+  trackingCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(2, "Escribe el número de tracking del paquete")
+    .max(80, "El tracking es demasiado largo")
+    .regex(/^[A-Z0-9._-]+$/, "El tracking solo puede contener letras, números, guiones o puntos"),
+  description: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(160).optional()),
+  images: z.array(pieceImageSchema).min(1, "Adjunta al menos una imagen del paquete").max(10, "Máximo 10 imágenes por paquete"),
+});
+
+export async function addPackagePiece(
+  packageId: string,
+  input: { trackingCode: string; description?: string; images: { url: string; fileKey: string }[] },
+) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const parsed = pieceInputSchema.parse(input);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.findUniqueOrThrow({
+        where: { id: packageId },
+        select: { id: true, clientId: true, orderId: true, packageCount: true },
+      });
+
+      const piece = await tx.packagePiece.create({
+        data: {
+          packageId: pkg.id,
+          trackingCode: parsed.trackingCode,
+          description: parsed.description ?? null,
+          images: {
+            create: parsed.images.map((img, idx) => ({
+              position: idx,
+              url: img.url,
+              fileKey: img.fileKey,
+            })),
+          },
+        },
+        include: { images: { orderBy: { position: "asc" }, select: { id: true, url: true, fileKey: true } } },
+      });
+
+      const totalPieces = await tx.packagePiece.count({ where: { packageId: pkg.id } });
+      if (totalPieces > pkg.packageCount) {
+        await tx.package.update({ where: { id: pkg.id }, data: { packageCount: totalPieces } });
+      }
+
+      await audit(tx, {
+        actorId: actor.id,
+        action: "package.piece_added",
+        entity: "Package",
+        entityId: pkg.id,
+        after: { pieceId: piece.id, trackingCode: piece.trackingCode, imagesCount: parsed.images.length },
+      });
+
+      return { piece, clientId: pkg.clientId, orderId: pkg.orderId };
+    });
+
+    revalidatePackageViews([result.orderId], result.clientId);
+    return {
+      piece: {
+        id: result.piece.id,
+        trackingCode: result.piece.trackingCode,
+        description: result.piece.description,
+        images: result.piece.images,
+      },
+    };
+  });
+}
+
+export async function updatePackagePiece(
+  pieceId: string,
+  input: { trackingCode: string; description?: string; images: { url: string; fileKey: string }[] },
+) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+    const parsed = pieceInputSchema.parse(input);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.packagePiece.findUniqueOrThrow({
+        where: { id: pieceId },
+        include: {
+          images: true,
+          package: { select: { id: true, clientId: true, orderId: true } },
+        },
+      });
+
+      const newKeys = new Set(parsed.images.map((i) => i.fileKey));
+      const removedKeys = existing.images.map((i) => i.fileKey).filter((k) => !newKeys.has(k));
+
+      await tx.packagePieceImage.deleteMany({ where: { pieceId } });
+      const updated = await tx.packagePiece.update({
+        where: { id: pieceId },
+        data: {
+          trackingCode: parsed.trackingCode,
+          description: parsed.description ?? null,
+          images: {
+            create: parsed.images.map((img, idx) => ({
+              position: idx,
+              url: img.url,
+              fileKey: img.fileKey,
+            })),
+          },
+        },
+        include: { images: { orderBy: { position: "asc" }, select: { id: true, url: true, fileKey: true } } },
+      });
+
+      await audit(tx, {
+        actorId: actor.id,
+        action: "package.piece_updated",
+        entity: "Package",
+        entityId: existing.package.id,
+        after: { pieceId, trackingCode: updated.trackingCode, imagesCount: parsed.images.length },
+      });
+
+      return { piece: updated, removedKeys, clientId: existing.package.clientId, orderId: existing.package.orderId };
+    });
+
+    for (const k of result.removedKeys) await removeFile(k);
+    revalidatePackageViews([result.orderId], result.clientId);
+    return {
+      piece: {
+        id: result.piece.id,
+        trackingCode: result.piece.trackingCode,
+        description: result.piece.description,
+        images: result.piece.images,
+      },
+    };
+  });
+}
+
+export async function deletePackagePiece(pieceId: string) {
+  return safe(async () => {
+    const actor = await requireRole(WAREHOUSE_ROLES);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.packagePiece.findUniqueOrThrow({
+        where: { id: pieceId },
+        include: {
+          images: { select: { fileKey: true } },
+          package: { select: { id: true, clientId: true, orderId: true } },
+        },
+      });
+
+      await tx.packagePiece.delete({ where: { id: pieceId } });
+      await audit(tx, {
+        actorId: actor.id,
+        action: "package.piece_deleted",
+        entity: "Package",
+        entityId: existing.package.id,
+        before: { pieceId, trackingCode: existing.trackingCode },
+      });
+
+      return {
+        keys: existing.images.map((i) => i.fileKey),
+        clientId: existing.package.clientId,
+        orderId: existing.package.orderId,
+      };
+    });
+
+    for (const k of result.keys) await removeFile(k);
+    revalidatePackageViews([result.orderId], result.clientId);
   });
 }
 

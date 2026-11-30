@@ -36,6 +36,7 @@ model ShippingOrigin {
   label        String            // ej. "Estados Unidos", "Colombia", "Panamá"
   shortLabel   String            // ej. "USA", "Colombia", "Panamá"
   receivedText String            // ej. "En bodega / Colombia"
+  clientPrefix String?           // prefijo de cliente para este país (ej. "GS-CO", "GSC", "GS-US", "GS-CN")
   color        String   @default("slate") // sky | rose | amber | emerald | violet | indigo | slate
   isActive     Boolean  @default(true)
   sortOrder    Int      @default(0)
@@ -465,6 +466,7 @@ model Package {
   receivedById String? // null si es una pre-alerta creada por el cliente
   receivedBy   User?   @relation("PackageReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
 
+  pieces    PackagePiece[]
   history   PackageStatusHistory[]
   createdAt DateTime               @default(now())
   updatedAt DateTime               @updatedAt
@@ -475,6 +477,31 @@ model Package {
   @@index([lotNumber])
   @@index([clientId, status])
   @@index([status, receivedAt])
+}
+
+model PackagePiece {
+  id           String              @id @default(cuid())
+  packageId    String
+  package      Package             @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  trackingCode String              // tracking del bulto/paquete individual (MAYÚSCULAS)
+  description  String?             // descripción opcional del bulto
+  createdAt    DateTime            @default(now())
+  images       PackagePieceImage[]
+
+  @@index([packageId, createdAt])
+  @@index([trackingCode])
+}
+
+model PackagePieceImage {
+  id        String       @id @default(cuid())
+  pieceId   String
+  piece     PackagePiece @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  position  Int          @default(0)
+  url       String
+  fileKey   String
+  createdAt DateTime     @default(now())
+
+  @@index([pieceId, position])
 }
 
 model PackageStatusHistory {

@@ -202,13 +202,28 @@ function slugToOriginCode(label: string): string {
     .slice(0, 24);
 }
 
+function cleanOriginPrefix(val: unknown): string | null {
+  if (typeof val !== "string") return null;
+  const clean = val
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^A-Z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 12);
+  return clean.length >= 1 ? clean : null;
+}
+
 const revalidateOrigins = () => {
   revalidatePath("/admin/settings");
   revalidatePath("/admin/packages");
+  revalidatePath("/admin/clients");
   revalidatePath("/admin");
   revalidatePath("/bodega");
   revalidatePath("/bodega/paquetes");
   revalidatePath("/portal");
+  revalidatePath("/registro");
 };
 
 export async function createShippingOrigin(formData: FormData) {
@@ -220,6 +235,7 @@ export async function createShippingOrigin(formData: FormData) {
         label: z.string().trim().min(2, "Escribe el nombre del país (ej. Panamá)").max(50),
         shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
         receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
+        clientPrefix: z.any().optional(),
         color: originColorEnum.default("emerald"),
       })
       .parse(raw);
@@ -232,6 +248,7 @@ export async function createShippingOrigin(formData: FormData) {
 
     const shortLabel = parsed.shortLabel ?? parsed.label;
     const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
+    const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
     const last = await prisma.shippingOrigin.aggregate({ _max: { sortOrder: true } });
 
     await prisma.shippingOrigin.create({
@@ -240,9 +257,43 @@ export async function createShippingOrigin(formData: FormData) {
         label: parsed.label,
         shortLabel,
         receivedText,
+        clientPrefix,
         color: parsed.color,
         isActive: true,
         sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+    });
+    revalidateOrigins();
+  });
+}
+
+export async function updateShippingOrigin(id: string, formData: FormData) {
+  return safe(async () => {
+    await requireAdmin();
+    const raw = formToObject(formData);
+    const parsed = z
+      .object({
+        label: z.string().trim().min(2, "Escribe el nombre del país").max(50),
+        shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
+        receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
+        clientPrefix: z.any().optional(),
+        color: originColorEnum.default("slate"),
+      })
+      .parse(raw);
+
+    await prisma.shippingOrigin.findUniqueOrThrow({ where: { id } });
+    const shortLabel = parsed.shortLabel ?? parsed.label;
+    const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
+    const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
+
+    await prisma.shippingOrigin.update({
+      where: { id },
+      data: {
+        label: parsed.label,
+        shortLabel,
+        receivedText,
+        clientPrefix,
+        color: parsed.color,
       },
     });
     revalidateOrigins();

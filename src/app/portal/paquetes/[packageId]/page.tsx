@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRolePage } from "@/lib/dal";
 import { CLIENT_ROLES } from "@/lib/roles";
@@ -14,16 +15,41 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   const me = await requireRolePage(CLIENT_ROLES);
   const { packageId } = await props.params;
 
+  const baseSelect = {
+    id: true, trackingCode: true, carrier: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
+    order: { select: { id: true, number: true } },
+    weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
+    history: { orderBy: { createdAt: "asc" }, select: { id: true, toStatus: true, createdAt: true } }, // sin notas ni empleado
+  } satisfies Prisma.PackageSelect;
+
+  type DetailRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
+  };
+
   // Anti-IDOR: el paquete debe pertenecer al cliente de la sesión, si no → 404
-  const p = await prisma.package.findFirst({
-    where: { id: packageId, clientId: me.id },
-    select: {
-      id: true, trackingCode: true, carrier: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
-      order: { select: { id: true, number: true } },
-      weightKg: true, lengthCm: true, widthCm: true, heightCm: true, estimatedArrivalDate: true, deliveredDate: true, receivedAt: true,
-      history: { orderBy: { createdAt: "asc" }, select: { id: true, toStatus: true, createdAt: true } }, // sin notas ni empleado
-    },
-  });
+  let p: DetailRow | null = null;
+  try {
+    p = await prisma.package.findFirst({
+      where: { id: packageId, clientId: me.id },
+      select: {
+        ...baseSelect,
+        pieces: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            trackingCode: true,
+            description: true,
+            images: { orderBy: { position: "asc" }, select: { id: true, url: true } },
+          },
+        },
+      },
+    });
+  } catch {
+    p = await prisma.package.findFirst({
+      where: { id: packageId, clientId: me.id },
+      select: baseSelect,
+    });
+  }
   if (!p) notFound();
 
   return (
@@ -32,7 +58,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
       <ul>
         <PackageCard
           pkg={{
-            id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, lotNumber: p.lotNumber,
+            id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,
             origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
             weightKg: p.weightKg?.toString() ?? null,
             dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
