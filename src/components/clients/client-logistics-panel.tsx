@@ -13,9 +13,10 @@ import {
   MessageCircle,
   PackagePlus,
   Search,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
-import { bulkUpdatePackageStatus } from "@/actions/warehouse";
+import { bulkUpdatePackageStatus, deletePackage } from "@/actions/warehouse";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
 import { PackageForm } from "@/components/bodega/package-form";
@@ -92,6 +93,24 @@ export function ClientLogisticsPanel({
       setToast({
         title: "Estado actualizado",
         description: `El paquete ${trackingCode} pasó a «${PACKAGE_STATUS_LABEL[status]}».`,
+      });
+      router.refresh();
+    });
+  }
+
+  function handleDelete(packageId: string, trackingCode: string) {
+    if (!window.confirm(`¿Eliminar permanentemente el paquete ${trackingCode}? También se borrarán sus fotos y sub-paquetes.`)) {
+      return;
+    }
+    startTransition(async () => {
+      const res = await deletePackage(packageId);
+      if (!res.ok) {
+        setToast({ title: "No se pudo eliminar", description: res.error });
+        return;
+      }
+      setToast({
+        title: "Paquete eliminado",
+        description: `Se eliminó el paquete ${res.trackingCode}.`,
       });
       router.refresh();
     });
@@ -538,6 +557,15 @@ export function ClientLogisticsPanel({
                             <MessageCircle className="h-3.5 w-3.5" /> Avisar retiro
                           </a>
                         ) : null}
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => handleDelete(r.id, r.trackingCode)}
+                          title={`Eliminar paquete ${r.trackingCode}`}
+                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                        </button>
                       </div>
                     </div>
                   </li>

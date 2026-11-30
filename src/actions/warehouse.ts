@@ -681,6 +681,51 @@ export async function deletePackagePiece(pieceId: string) {
   });
 }
 
+/** ADMIN: elimina permanentemente un paquete creado por error (y limpia sus fotos en Cloudinary). */
+export async function deletePackage(packageId: string) {
+  return safe(async () => {
+    const admin = await requireRole(["ADMIN"]);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.findUniqueOrThrow({
+        where: { id: packageId },
+        select: {
+          id: true,
+          clientId: true,
+          orderId: true,
+          trackingCode: true,
+          status: true,
+          photoKey: true,
+          pieces: { select: { images: { select: { fileKey: true } } } },
+        },
+      });
+
+      const fileKeys: string[] = [];
+      if (pkg.photoKey) fileKeys.push(pkg.photoKey);
+      for (const pc of pkg.pieces) {
+        for (const img of pc.images) {
+          if (img.fileKey) fileKeys.push(img.fileKey);
+        }
+      }
+
+      await tx.package.delete({ where: { id: pkg.id } });
+      await audit(tx, {
+        actorId: admin.id,
+        action: "package.deleted",
+        entity: "Package",
+        entityId: pkg.id,
+        before: { trackingCode: pkg.trackingCode, status: pkg.status, clientId: pkg.clientId, orderId: pkg.orderId },
+      });
+
+      return { clientId: pkg.clientId, orderId: pkg.orderId, trackingCode: pkg.trackingCode, fileKeys };
+    });
+
+    for (const k of result.fileKeys) await removeFile(k);
+    revalidatePackageViews([result.orderId], result.clientId);
+    return { trackingCode: result.trackingCode };
+  });
+}
+
 /** Recepción rápida de una pre-alerta: completa peso/medidas y pasa a RECEIVED_AT_WAREHOUSE en un solo paso. */
 export async function receivePreAlert(packageId: string, formData: FormData) {
   return safe(async () => {

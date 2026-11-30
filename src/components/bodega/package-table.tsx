@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2, MessageCircle, Trash2 } from "lucide-react";
 import type { PackageStatus, Role } from "@prisma/client";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { PackageReceiveButton } from "@/components/bodega/package-receive-dialog
 import type { PackageRow } from "@/components/bodega/package-row";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { bulkUpdatePackageStatus, reassignPackage } from "@/actions/warehouse";
+import { bulkUpdatePackageStatus, deletePackage, reassignPackage } from "@/actions/warehouse";
 import { DEFAULT_ORIGINS, PACKAGE_STATUS_LABEL, SHIPMENT_LABEL, type OriginOption } from "@/lib/constants";
 import { allowedNextStatuses } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
@@ -60,6 +60,27 @@ export function PackageTable({
       }
       setSelected(new Set());
       setTarget("");
+      router.refresh();
+    });
+  }
+
+  function handleDelete(id: string, trackingCode: string) {
+    if (!window.confirm(`¿Eliminar permanentemente el paquete ${trackingCode}? También se borrarán sus fotos y sub-paquetes.`)) {
+      return;
+    }
+    setMsg(null);
+    start(async () => {
+      const res = await deletePackage(id);
+      if (!res.ok) return setMsg({ type: "error", text: res.error });
+      setToast({
+        title: "Paquete eliminado",
+        description: `Se eliminó el paquete ${res.trackingCode}.`,
+      });
+      setSelected((s) => {
+        const next = new Set(s);
+        next.delete(id);
+        return next;
+      });
       router.refresh();
     });
   }
@@ -279,6 +300,18 @@ export function PackageTable({
                         <a href={r.notifyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-emerald-700 underline">
                           <MessageCircle className="h-3.5 w-3.5" /> Avisar
                         </a>
+                      ) : null}
+                      {role === "ADMIN" ? (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => handleDelete(r.id, r.trackingCode)}
+                          title={`Eliminar paquete ${r.trackingCode}`}
+                          aria-label={`Eliminar paquete ${r.trackingCode}`}
+                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                        </button>
                       ) : null}
                     </div>
                   </td>
