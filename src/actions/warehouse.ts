@@ -441,8 +441,8 @@ export async function bulkUpdatePackageStatus(input: { ids: string[]; status: Pa
       revalidatePath(`/bodega/clientes/${id}`);
       revalidatePath(`/admin/clients/${id}`);
     }
-    if (result.updated > 0) await notifyPackagesStatusEmails(ids, status);
-    return { updated: result.updated, skipped: result.skipped };
+    const emailInfo = result.updated > 0 ? await notifyPackagesStatusEmails(ids, status) : { sent: 0, skippedNoEmail: 0, failed: 0 };
+    return { updated: result.updated, skipped: result.skipped, emailInfo };
   });
 }
 
@@ -732,9 +732,14 @@ export async function deletePackage(packageId: string) {
 
 // ───────────── Notificaciones automáticas por correo ─────────────
 
-async function notifyPackagesStatusEmails(packageIds: string[], status: PackageStatus) {
-  if (status !== "RECEIVED_AT_WAREHOUSE" && status !== "READY_FOR_PICKUP") return;
-  if (!isEmailConfigured() || packageIds.length === 0) return;
+async function notifyPackagesStatusEmails(
+  packageIds: string[],
+  status: PackageStatus,
+): Promise<{ sent: number; skippedNoEmail: number; failed: number; lastError?: string }> {
+  if (status === "PRE_ALERT") return { sent: 0, skippedNoEmail: 0, failed: 0 };
+  if (!isEmailConfigured() || packageIds.length === 0) {
+    return { sent: 0, skippedNoEmail: 0, failed: 0, lastError: !isEmailConfigured() ? "Correo no configurado" : undefined };
+  }
   try {
     const [settings, origins, pkgs] = await Promise.all([
       getSettings(),
@@ -758,42 +763,70 @@ async function notifyPackagesStatusEmails(packageIds: string[], status: PackageS
         },
       }),
     ]);
-    await Promise.allSettled(
-      pkgs
-        .filter((p) => !!p.client.email)
-        .map((p) => {
-          const originCfg = origins.find((o) => o.code === p.origin);
-          const quote = resolvePackageQuote(
-            {
-              origin: p.origin,
-              weightKg: p.weightKg?.toString(),
-              volumeAmount: p.volumeAmount?.toString(),
-              lengthCm: p.lengthCm?.toString(),
-              widthCm: p.widthCm?.toString(),
-              heightCm: p.heightCm?.toString(),
-              rateUnit: p.rateUnit,
-              rateCurrency: p.rateCurrency,
-              ratePerKg: p.ratePerKg?.toString(),
-              rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
-            },
-            origins,
-          );
-          return sendPackageStatusEmail({
-            to: p.client.email,
-            clientName: p.client.name,
-            businessName: settings.businessName,
-            trackingCode: p.trackingCode,
-            last4: lastFourTracking(p.trackingCode),
-            statusLabel: getPackageStatusLabel(status, p.origin, origins),
-            originLabel: originCfg?.label ?? p.origin,
-            amountFormatted: quote?.formattedTotal ?? null,
-            photoUrl: p.photoUrl,
-            isReadyForPickup: status === "READY_FOR_PICKUP",
-          });
-        }),
+    let sent = 0;
+    let skippedNoEmail = 0;
+    let failed = 0;
+    let lastError: string | undefined;
+
+    const withEmail = pkgs.filter((p) => {
+      if (!p.client.email?.trim()) {
+        skippedNoEmail++;
+        return false;
+      }
+      return true;
+    });
+
+    const results = await Promise.allSettled(
+      withEmail.map((p) => {
+        const originCfg = origins.find((o) => o.code === p.origin);
+        const quote = resolvePackageQuote(
+          {
+            origin: p.origin,
+            weightKg: p.weightKg?.toString(),
+            volumeAmount: p.volumeAmount?.toString(),
+            lengthCm: p.lengthCm?.toString(),
+            widthCm: p.widthCm?.toString(),
+            heightCm: p.heightCm?.toString(),
+            rateUnit: p.rateUnit,
+            rateCurrency: p.rateCurrency,
+            ratePerKg: p.ratePerKg?.toString(),
+            rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+          },
+          origins,
+        );
+        return sendPackageStatusEmail({
+          to: p.client.email,
+          clientName: p.client.name,
+          businessName: settings.businessName,
+          trackingCode: p.trackingCode,
+          last4: lastFourTracking(p.trackingCode),
+          statusLabel: getPackageStatusLabel(status, p.origin, origins),
+          originLabel: originCfg?.label ?? p.origin,
+          amountFormatted: quote?.formattedTotal ?? null,
+          photoUrl: p.photoUrl,
+          isReadyForPickup: status === "READY_FOR_PICKUP",
+        });
+      }),
     );
+
+    for (const r of results) {
+      if (r.status === "fulfilled" && r.value?.sent) {
+        sent++;
+      } else {
+        failed++;
+        lastError =
+          r.status === "fulfilled"
+            ? r.value && !r.value.sent
+              ? r.value.error
+              : "No se pudo enviar el correo"
+            : String(r.reason);
+      }
+    }
+    return { sent, skippedNoEmail, failed, lastError };
   } catch (err) {
-    console.error("[notifyPackagesStatusEmails]", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[notifyPackagesStatusEmails]", msg);
+    return { sent: 0, skippedNoEmail: 0, failed: 1, lastError: msg };
   }
 }
 

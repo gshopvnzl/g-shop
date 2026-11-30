@@ -200,7 +200,7 @@ export async function sendPackageStatusEmail(input: {
     </p>
   </div>`;
 
-  await sendEmail({ to: input.to, subject, html, brandName: input.businessName });
+  return sendEmail({ to: input.to, subject, html, brandName: input.businessName });
 }
 
 export async function sendPackagePaymentApprovedEmail(input: {
@@ -230,7 +230,7 @@ export async function sendPackagePaymentApprovedEmail(input: {
     </p>
   </div>`;
 
-  await sendEmail({
+  return sendEmail({
     to: input.to,
     brandName: input.businessName,
     subject: `✅ Pago confirmado · Paquete …${input.last4} — ${input.businessName || "Go Shop"}`,

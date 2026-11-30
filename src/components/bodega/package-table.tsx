@@ -60,7 +60,15 @@ export function PackageTable({
       const res = await bulkUpdatePackageStatus({ ids, status });
       if (!res.ok) return setMsg({ type: "error", text: res.error });
       const skipped = res.skipped.length ? ` · Omitidos: ${res.skipped.map((s) => `${s.trackingCode} (${s.reason})`).join("; ")}` : "";
-      const summary = `${res.updated} paquete(s) pasaron a «${PACKAGE_STATUS_LABEL[status]}»${skipped}`;
+      const emailNote =
+        res.emailInfo.sent > 0
+          ? ` · ✉️ ${res.emailInfo.sent} correo(s) enviado(s)`
+          : res.emailInfo.failed > 0 && res.emailInfo.lastError
+            ? ` · ⚠️ Correo no enviado (${res.emailInfo.lastError})`
+            : res.emailInfo.skippedNoEmail > 0
+              ? " · Sin correo registrado en el cliente"
+              : "";
+      const summary = `${res.updated} paquete(s) pasaron a «${PACKAGE_STATUS_LABEL[status]}»${skipped}${emailNote}`;
       setMsg({ type: res.updated > 0 ? "ok" : "error", text: summary });
       if (res.updated > 0) {
         setToast({ title: "Estado actualizado", description: summary });
