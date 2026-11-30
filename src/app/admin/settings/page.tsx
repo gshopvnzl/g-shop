@@ -25,6 +25,7 @@ import {
 } from "@/actions/settings";
 import { WarehouseFields } from "@/components/orders/warehouse-fields";
 import { CURRENCIES, DEFAULT_TEMPLATES, ORIGIN_COLOR_STYLES, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, STATUS_LABEL, STATUS_ORDER, type OriginColorKey } from "@/lib/constants";
+import { RATE_CURRENCIES, computePackageQuote, currencySign } from "@/lib/package-pricing";
 
 export const metadata = { title: "Ajustes" };
 
@@ -83,15 +84,26 @@ export default async function SettingsPage() {
 
         <Card data-tour="set-origins">
           <CardHeader>
-            <CardTitle>Países / Orígenes y Prefijos por país</CardTitle>
+            <CardTitle>Países / Orígenes, Prefijos y Tarifas por kilo</CardTitle>
             <CardDescription>
-              Configura un prefijo independiente para cada país (ej. Colombia → GSC o GS-CO, Estados Unidos → GSU o GS-US, China → GSCH o GS-CN). Se aplica al crear clientes de ese país, en las direcciones de almacén y al mostrar los paquetes de ese origen.
+              Configura para cada país su prefijo de cliente y su tarifa por kilo en <strong>$</strong> (Dólares) o <strong>€</strong> (Euros, ej. Colombia). Al registrar un paquete con peso se calculará la cotización automáticamente y el cliente la verá lista en su portal.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <ul className="divide-y rounded-xl border">
               {origins.map((o) => {
                 const style = ORIGIN_COLOR_STYLES[o.color as OriginColorKey]?.cls ?? ORIGIN_COLOR_STYLES.slate.cls;
+                const rc = o.rateCurrency ?? (o.code === "COLOMBIA" ? "EUR" : "USD");
+                const sign = currencySign(rc);
+                const oneKgQuote = o.ratePerKg
+                  ? computePackageQuote({
+                      weightKg: "1",
+                      ratePerKg: o.ratePerKg,
+                      rateCurrency: rc,
+                      exchangeToUsd: o.usdExchangeRate,
+                      originCode: o.code,
+                    })
+                  : null;
                 return (
                   <li key={o.id} className="space-y-3 p-4 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -102,11 +114,21 @@ export default async function SettingsPage() {
                           <span className="font-mono text-xs text-muted-foreground">({o.code})</span>
                           {o.clientPrefix ? (
                             <span className="rounded-md border border-brand/40 bg-accent/70 px-2 py-0.5 font-mono text-xs font-bold text-foreground">
-                              Prefijo: {o.clientPrefix} → {o.clientPrefix}-1001
+                              Prefijo: {o.clientPrefix}
                             </span>
                           ) : (
                             <span className="rounded-md border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
-                              Usa prefijo base ({settings.clientCodePrefix})
+                              Prefijo base ({settings.clientCodePrefix})
+                            </span>
+                          )}
+                          {oneKgQuote ? (
+                            <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-900">
+                              Tarifa: {sign}{oneKgQuote.ratePerKg}/kg
+                              {rc === "EUR" ? ` (≈ $${oneKgQuote.ratePerKgUsd}/kg)` : ""}
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-dashed px-2 py-0.5 text-xs text-muted-foreground">
+                              Sin tarifa por kg
                             </span>
                           )}
                         </div>
@@ -125,13 +147,41 @@ export default async function SettingsPage() {
 
                     <details className="rounded-lg border bg-muted/30 px-3.5 py-2.5">
                       <summary className="cursor-pointer text-xs font-semibold text-brand-strong">
-                        Editar prefijo de cliente y datos de {o.label}
+                        Editar tarifa ({sign}/kg), prefijo y datos de {o.label}
                       </summary>
                       <div className="mt-3">
-                        <ActionForm action={updateShippingOrigin.bind(null, o.id)} submitLabel="Guardar país">
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <Field label="Prefijo de cliente para este país" hint="Ej: GSC, CO, GS-CO, GSU, MIA, GSCH (vacío = usa el prefijo base).">
+                        <ActionForm action={updateShippingOrigin.bind(null, o.id)} submitLabel="Guardar país y tarifa">
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <Field label="Moneda de la tarifa" hint="Colombia en € y los demás en $.">
+                              <Select name="rateCurrency" defaultValue={rc}>
+                                {RATE_CURRENCIES.map((c) => (
+                                  <option key={c.code} value={c.code}>{c.label}</option>
+                                ))}
+                              </Select>
+                            </Field>
+                            <Field label={`Tarifa por kilo (${sign}/kg)`} hint={`Ej: ${rc === "EUR" ? "€12.00" : "$18.00"} por kg.`}>
+                              <Input
+                                name="ratePerKg"
+                                inputMode="decimal"
+                                defaultValue={o.ratePerKg ?? ""}
+                                placeholder={rc === "EUR" ? "12.00" : "18.00"}
+                                className="font-mono"
+                              />
+                            </Field>
+                            <Field label="Tasa a dólares (1 € = $)" hint="Solo aplica si la moneda es € (ej. 1.08).">
+                              <Input
+                                name="usdExchangeRate"
+                                inputMode="decimal"
+                                defaultValue={o.usdExchangeRate ?? (rc === "EUR" ? "1.08" : "1")}
+                                placeholder="1.08"
+                                className="font-mono"
+                              />
+                            </Field>
+                            <Field label="Prefijo de cliente" hint="Ej: GSC, GS-CO, GSU, GSCH.">
                               <Input name="clientPrefix" defaultValue={o.clientPrefix ?? ""} placeholder={`Ej: ${settings.clientCodePrefix}-${o.code.slice(0, 2)}`} maxLength={12} className="font-mono uppercase" />
+                            </Field>
+                            <Field label="Nombre del país">
+                              <Input name="label" required defaultValue={o.label} maxLength={50} />
                             </Field>
                             <Field label="Color del badge">
                               <Select name="color" defaultValue={o.color}>
@@ -139,9 +189,6 @@ export default async function SettingsPage() {
                                   <option key={k} value={k}>{v.label}</option>
                                 ))}
                               </Select>
-                            </Field>
-                            <Field label="Nombre del país">
-                              <Input name="label" required defaultValue={o.label} maxLength={50} />
                             </Field>
                             <Field label="Etiqueta corta">
                               <Input name="shortLabel" defaultValue={o.shortLabel} maxLength={30} />
@@ -162,18 +209,12 @@ export default async function SettingsPage() {
               <summary className="cursor-pointer text-sm font-semibold text-foreground">Añadir nuevo país de origen</summary>
               <div className="mt-4">
                 <ActionForm action={createShippingOrigin} submitLabel="Añadir origen" resetOnSuccess>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <Field label="Nombre del país" hint="Ej: Panamá, España, México">
                       <Input name="label" required placeholder="Ej: Panamá" maxLength={50} />
                     </Field>
-                    <Field label="Prefijo de cliente para este país" hint="Ej: GSP, PA, GS-PA (opcional).">
+                    <Field label="Prefijo de cliente" hint="Ej: GSP, PA, GS-PA.">
                       <Input name="clientPrefix" placeholder="Ej: GS-PA" maxLength={12} className="font-mono uppercase" />
-                    </Field>
-                    <Field label="Etiqueta corta (opcional)" hint="Cómo sale en el badge «Origen: …».">
-                      <Input name="shortLabel" placeholder="Ej: Panamá" maxLength={30} />
-                    </Field>
-                    <Field label="Texto al llegar a bodega (opcional)" hint="Si lo dejas vacío, se usa «En bodega / [País]».">
-                      <Input name="receivedText" placeholder="Ej: En bodega / Panamá" maxLength={80} />
                     </Field>
                     <Field label="Color del badge">
                       <Select name="color" defaultValue="emerald">
@@ -181,6 +222,25 @@ export default async function SettingsPage() {
                           <option key={k} value={k}>{v.label}</option>
                         ))}
                       </Select>
+                    </Field>
+                    <Field label="Moneda de la tarifa">
+                      <Select name="rateCurrency" defaultValue="USD">
+                        {RATE_CURRENCIES.map((c) => (
+                          <option key={c.code} value={c.code}>{c.label}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Tarifa por kilo ($ o €)" hint="Ej: 15.00">
+                      <Input name="ratePerKg" inputMode="decimal" placeholder="15.00" className="font-mono" />
+                    </Field>
+                    <Field label="Tasa a dólares (si es €)" hint="Ej: 1.08 (en USD se ignora).">
+                      <Input name="usdExchangeRate" inputMode="decimal" defaultValue="1" placeholder="1.08" className="font-mono" />
+                    </Field>
+                    <Field label="Etiqueta corta (opcional)">
+                      <Input name="shortLabel" placeholder="Ej: Panamá" maxLength={30} />
+                    </Field>
+                    <Field label="Texto al llegar a bodega (opcional)" className="sm:col-span-2">
+                      <Input name="receivedText" placeholder="Ej: En bodega / Panamá" maxLength={80} />
                     </Field>
                   </div>
                 </ActionForm>

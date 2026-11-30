@@ -62,11 +62,17 @@ export async function findOrderByToken(token: string) {
   } satisfies Prisma.PackageSelect;
 
   type TokenPkgRow = Prisma.PackageGetPayload<{ select: typeof pkgSelect }> & {
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
   const pkgSelectWithPieces = {
     ...pkgSelect,
+    rateCurrency: true,
+    ratePerKg: true,
+    rateExchangeToUsd: true,
     pieces: {
       orderBy: { createdAt: "asc" as const },
       select: {

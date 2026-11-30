@@ -8,6 +8,7 @@ import { PackageProgress } from "@/components/portal/package-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SHIPMENT_LABEL } from "@/lib/constants";
 import { lastFourTracking } from "@/lib/package-labels";
+import type { PackageQuote } from "@/lib/package-pricing";
 import { formatDate } from "@/lib/utils";
 
 export type OrderPackage = {
@@ -22,6 +23,7 @@ export type OrderPackage = {
   shipmentType: ShipmentType;
   weightKg: string | null;
   dims: string | null;
+  quote?: PackageQuote | null;
   estimatedArrivalDate: Date | null;
   deliveredDate: Date | null;
 };
@@ -80,6 +82,18 @@ export function OrderPackages({ packages, mode }: { packages: OrderPackage[]; mo
                     <div><dt className="text-xs text-muted-foreground">Tipo de envío</dt><dd className="font-medium">{SHIPMENT_LABEL[p.shipmentType]}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">{p.status === "DELIVERED" ? "Entregado el" : "Llegada estimada"}</dt><dd className="font-medium">{formatDate(p.status === "DELIVERED" ? p.deliveredDate : p.estimatedArrivalDate)}</dd></div>
                   </dl>
+                  {p.quote ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300/80 bg-emerald-50/75 px-3.5 py-2.5 text-sm">
+                      <span className="font-mono text-xs text-emerald-950">
+                        {p.quote.weightKg} kg × {p.quote.sign}{p.quote.ratePerKg}/kg
+                        {p.quote.rateCurrency === "EUR" ? ` ($${p.quote.ratePerKgUsd}/kg) = €${p.quote.sourceTotal}` : ""}
+                      </span>
+                      <span className="font-display font-bold text-emerald-900">
+                        Total: ${p.quote.totalUsd}
+                        {p.quote.rateCurrency === "EUR" ? ` (€${p.quote.sourceTotal})` : ""}
+                      </span>
+                    </div>
+                  ) : null}
                   {p.pieces && p.pieces.length > 0 ? (
                     <div className="space-y-2 border-t pt-3">
                       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

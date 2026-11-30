@@ -1,13 +1,15 @@
 import Link from "next/link";
 import type { PackageStatus, ShipmentType } from "@prisma/client";
 import type { PackageOrigin } from "@/lib/constants";
-import { Check } from "lucide-react";
+import { Check, MessageCircle, Receipt } from "lucide-react";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { SHIPMENT_LABEL } from "@/lib/constants";
 import { PACKAGE_STATUSES } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
+import type { PackageQuote } from "@/lib/package-pricing";
 import { cn, formatDate } from "@/lib/utils";
+import { buildWaLink } from "@/lib/whatsapp";
 
 export type ClientPackagePiece = {
   id: string;
@@ -30,6 +32,7 @@ export type ClientPackage = {
   shipmentType: ShipmentType;
   weightKg: string | null;
   dims: string | null;
+  quote?: PackageQuote | null;
   estimatedArrivalDate: Date | null;
   deliveredDate: Date | null;
   receivedAt: Date | null;
@@ -69,8 +72,25 @@ export function OrderBadge({ order }: { order: { id: string; number: number } })
   );
 }
 
-export function PackageCard({ pkg }: { pkg: ClientPackage }) {
+export function PackageCard({
+  pkg,
+  clientCode,
+  whatsappNumber,
+}: {
+  pkg: ClientPackage;
+  clientCode?: string;
+  whatsappNumber?: string | null;
+}) {
   const last4 = lastFourTracking(pkg.trackingCode);
+  const waQuoteUrl =
+    pkg.quote && whatsappNumber
+      ? buildWaLink(
+          whatsappNumber,
+          `Hola, soy el cliente #${clientCode ?? "—"}. Quiero consultar los métodos de pago o enviar comprobante del paquete ${pkg.trackingCode} (Últ. 4: ${last4}) · ${pkg.quote.weightKg} kg · Total cotizado: $${pkg.quote.totalUsd}${
+            pkg.quote.rateCurrency === "EUR" ? ` (€${pkg.quote.sourceTotal})` : ""
+          }`,
+        )
+      : null;
   return (
     <li className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -127,6 +147,44 @@ export function PackageCard({ pkg }: { pkg: ClientPackage }) {
         <Item label="Llegada estimada" value={formatDate(pkg.estimatedArrivalDate)} />
         {pkg.status === "DELIVERED" ? <Item label="Entregado el" value={formatDate(pkg.deliveredDate)} /> : null}
       </dl>
+
+      {pkg.quote ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/75 px-4 py-3">
+          <div className="space-y-0.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-900">
+              <Receipt className="h-3.5 w-3.5" /> Cotización de envío
+            </p>
+            <p className="font-mono text-xs text-emerald-950 sm:text-sm">
+              {pkg.quote.weightKg} kg × {pkg.quote.sign}{pkg.quote.ratePerKg}/kg
+              {pkg.quote.rateCurrency === "EUR" ? ` ($${pkg.quote.ratePerKgUsd}/kg) = €${pkg.quote.sourceTotal}` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-right">
+              <span className="block text-[11px] font-medium text-emerald-800">Total a pagar</span>
+              <span className="font-display text-lg font-extrabold tabular-nums text-emerald-900">
+                ${pkg.quote.totalUsd}
+              </span>
+              {pkg.quote.rateCurrency === "EUR" ? (
+                <span className="ml-1.5 font-mono text-xs font-semibold text-emerald-800">
+                  (€{pkg.quote.sourceTotal})
+                </span>
+              ) : null}
+            </div>
+            {waQuoteUrl ? (
+              <a
+                href={waQuoteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Pagar / Enviar comprobante
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {pkg.pieces && pkg.pieces.length > 0 ? (
         <div className="space-y-2.5 border-t pt-3.5">

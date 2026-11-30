@@ -16,6 +16,7 @@ const trackingCode = z
   .regex(/^[A-Z0-9\-_]+$/, "El tracking solo admite letras, números y guiones");
 
 const optDims = (max: number, msg: string) => z.preprocess(empty, decPos.refine((v) => Number(v) <= max, msg).optional());
+const optRateCurrency = z.preprocess(empty, z.enum(["USD", "EUR"]).optional());
 
 const packageCount = z.preprocess(
   empty,
@@ -56,6 +57,9 @@ export const packageSchema = z
     lengthCm: optDims(1000, "Largo fuera de rango"),
     widthCm: optDims(1000, "Ancho fuera de rango"),
     heightCm: optDims(1000, "Alto fuera de rango"),
+    rateCurrency: optRateCurrency,
+    ratePerKg: optDims(10000, "Tarifa fuera de rango"),
+    rateExchangeToUsd: optDims(1000, "Tasa fuera de rango"),
     shipmentType: z.enum(["AIR", "SEA", "EXPRESS"], { required_error: "Elige el tipo de envío" }),
     initialStatus: z.enum(["PRE_ALERT", "RECEIVED_AT_WAREHOUSE", "IN_TRANSIT", "READY_FOR_PICKUP"]).default("RECEIVED_AT_WAREHOUSE"),
     estimatedArrivalDate: optDate,
@@ -79,6 +83,9 @@ export const packageEditSchema = z.object({
   lengthCm: optDims(1000, "Largo fuera de rango"),
   widthCm: optDims(1000, "Ancho fuera de rango"),
   heightCm: optDims(1000, "Alto fuera de rango"),
+  rateCurrency: optRateCurrency,
+  ratePerKg: optDims(10000, "Tarifa fuera de rango"),
+  rateExchangeToUsd: optDims(1000, "Tasa fuera de rango"),
   shipmentType: z.enum(["AIR", "SEA", "EXPRESS"], { required_error: "Elige el tipo de envío" }),
   estimatedArrivalDate: optDate,
   notes: optStr,

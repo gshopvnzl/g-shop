@@ -191,6 +191,17 @@ export async function deleteWarehouseAddress(id: string) {
 // ───────────── Países / Orígenes de paquetes (escalables desde Ajustes) ─────────────
 
 const originColorEnum = z.enum(["sky", "rose", "amber", "emerald", "violet", "indigo", "slate"]);
+const originRateCurrencyEnum = z.enum(["USD", "EUR"]);
+
+function parseOptionalRate(val: unknown, max: number, label: string): string | null {
+  if (val === undefined || val === null) return null;
+  const s = String(val).trim().replace(",", ".");
+  if (!s) return null;
+  if (!/^\d+(\.\d+)?$/.test(s)) throw new AppError("VALIDATION", `${label} debe ser un número válido (ej. 12.50).`);
+  const n = Number(s);
+  if (!(n > 0) || n > max) throw new AppError("VALIDATION", `${label} debe ser mayor que 0 y menor o igual a ${max}.`);
+  return s;
+}
 
 function slugToOriginCode(label: string): string {
   return label
@@ -236,6 +247,9 @@ export async function createShippingOrigin(formData: FormData) {
         shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
         receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
         clientPrefix: z.any().optional(),
+        rateCurrency: originRateCurrencyEnum.default("USD"),
+        ratePerKg: z.any().optional(),
+        usdExchangeRate: z.any().optional(),
         color: originColorEnum.default("emerald"),
       })
       .parse(raw);
@@ -249,6 +263,9 @@ export async function createShippingOrigin(formData: FormData) {
     const shortLabel = parsed.shortLabel ?? parsed.label;
     const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
     const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
+    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 10000, "La tarifa por kilo");
+    const usdExchangeRate =
+      parsed.rateCurrency === "USD" ? "1" : (parseOptionalRate(parsed.usdExchangeRate, 1000, "La tasa € → $") ?? "1.08");
     const last = await prisma.shippingOrigin.aggregate({ _max: { sortOrder: true } });
 
     await prisma.shippingOrigin.create({
@@ -258,6 +275,9 @@ export async function createShippingOrigin(formData: FormData) {
         shortLabel,
         receivedText,
         clientPrefix,
+        rateCurrency: parsed.rateCurrency,
+        ratePerKg,
+        usdExchangeRate,
         color: parsed.color,
         isActive: true,
         sortOrder: (last._max.sortOrder ?? -1) + 1,
@@ -277,6 +297,9 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
         shortLabel: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(30).optional()),
         receivedText: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
         clientPrefix: z.any().optional(),
+        rateCurrency: originRateCurrencyEnum.default("USD"),
+        ratePerKg: z.any().optional(),
+        usdExchangeRate: z.any().optional(),
         color: originColorEnum.default("slate"),
       })
       .parse(raw);
@@ -285,6 +308,9 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
     const shortLabel = parsed.shortLabel ?? parsed.label;
     const receivedText = parsed.receivedText ?? `En bodega / ${shortLabel}`;
     const clientPrefix = cleanOriginPrefix(parsed.clientPrefix);
+    const ratePerKg = parseOptionalRate(parsed.ratePerKg, 10000, "La tarifa por kilo");
+    const usdExchangeRate =
+      parsed.rateCurrency === "USD" ? "1" : (parseOptionalRate(parsed.usdExchangeRate, 1000, "La tasa € → $") ?? "1.08");
 
     await prisma.shippingOrigin.update({
       where: { id },
@@ -293,6 +319,9 @@ export async function updateShippingOrigin(id: string, formData: FormData) {
         shortLabel,
         receivedText,
         clientPrefix,
+        rateCurrency: parsed.rateCurrency,
+        ratePerKg,
+        usdExchangeRate,
         color: parsed.color,
       },
     });

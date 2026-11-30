@@ -4,6 +4,7 @@ import { PackageCheck } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { OrderLinkSelect } from "@/components/bodega/order-link-select";
 import { PackagePhotoField } from "@/components/bodega/package-photo-field";
+import { PackageRateCalculator } from "@/components/bodega/package-rate-calculator";
 import type { PackageRow } from "@/components/bodega/package-row";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -57,10 +58,16 @@ export function PackageReceiveButton({
             <Field label="Número de guía" className="sm:col-span-2">
               <Input name="trackingCode" required defaultValue={row.trackingCode} className="font-mono uppercase" />
             </Field>
-            <Field label="Peso en kg (opcional)">
-              <Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} placeholder="Ej: 1.50" autoFocus />
-            </Field>
-            <Field label="Cantidad de paquetes">
+            <PackageRateCalculator
+              originCode={origin}
+              origins={origins}
+              defaultWeightKg={row.weightKg}
+              defaultRatePerKg={row.ratePerKg}
+              defaultRateCurrency={row.rateCurrency}
+              defaultExchangeToUsd={row.rateExchangeToUsd}
+              autoFocusWeight
+            />
+            <Field label="Cantidad de paquetes" className="sm:col-span-2">
               <Input name="packageCount" type="number" min={1} max={999} defaultValue={row.packageCount} required />
             </Field>
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">

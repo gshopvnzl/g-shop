@@ -1,5 +1,6 @@
 import type { PackageStatus, ShipmentType } from "@prisma/client";
 import type { PackageOrigin } from "@/lib/constants";
+import type { PackageQuote } from "@/lib/package-pricing";
 
 export type PackagePieceItem = {
   id: string;
@@ -32,6 +33,10 @@ export type PackageRow = {
   widthCm: string | null;
   heightCm: string | null;
   dims: string | null;
+  rateCurrency: string | null;
+  ratePerKg: string | null;
+  rateExchangeToUsd: string | null;
+  quote: PackageQuote | null;
   estimatedArrival: string | null; // para mostrar
   estimatedArrivalISO: string; // yyyy-mm-dd para el formulario
   receivedAt: string | null;

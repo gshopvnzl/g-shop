@@ -7,6 +7,9 @@ import { requireRolePage } from "@/lib/dal";
 import { CLIENT_ROLES } from "@/lib/roles";
 import { PackageCard } from "@/components/portal/package-card";
 import { formatPackageDims, getPackageStatusLabel } from "@/lib/package-labels";
+import { resolvePackageQuote } from "@/lib/package-pricing";
+import { getAllOrigins } from "@/services/origins.service";
+import { getSettings } from "@/services/settings.service";
 import { formatDate } from "@/lib/utils";
 
 export const metadata = { title: "Mi paquete" };
@@ -14,6 +17,12 @@ export const metadata = { title: "Mi paquete" };
 export default async function PortalPackagePage(props: { params: Promise<{ packageId: string }> }) {
   const me = await requireRolePage(CLIENT_ROLES);
   const { packageId } = await props.params;
+
+  const [settings, allOrigins, meProfile] = await Promise.all([
+    getSettings(),
+    getAllOrigins(),
+    prisma.clientProfile.findUnique({ where: { userId: me.id }, select: { clientCode: true } }),
+  ]);
 
   const baseSelect = {
     id: true, trackingCode: true, carrier: true, description: true, store: true, packageCount: true, photoUrl: true, lotNumber: true, origin: true, status: true, shipmentType: true,
@@ -23,6 +32,9 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   } satisfies Prisma.PackageSelect;
 
   type DetailRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
@@ -33,6 +45,9 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
       where: { id: packageId, clientId: me.id },
       select: {
         ...baseSelect,
+        rateCurrency: true,
+        ratePerKg: true,
+        rateExchangeToUsd: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -52,16 +67,31 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   }
   if (!p) notFound();
 
+  const weightStr = p.weightKg?.toString() ?? null;
+  const quote = resolvePackageQuote(
+    {
+      origin: p.origin,
+      weightKg: weightStr,
+      rateCurrency: p.rateCurrency,
+      ratePerKg: p.ratePerKg?.toString(),
+      rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+    },
+    allOrigins,
+  );
+
   return (
     <>
       <Link href="/portal" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Mis paquetes</Link>
       <ul>
         <PackageCard
+          clientCode={meProfile?.clientCode ?? "—"}
+          whatsappNumber={settings.whatsappNumber}
           pkg={{
             id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,
             origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
-            weightKg: p.weightKg?.toString() ?? null,
+            weightKg: weightStr,
             dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
+            quote,
             estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate, receivedAt: p.receivedAt,
           }}
         />

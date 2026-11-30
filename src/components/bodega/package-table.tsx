@@ -181,7 +181,20 @@ export function PackageTable({
                     {r.estimatedArrival ? <span className="block text-xs text-muted-foreground">Est. {r.estimatedArrival}</span> : null}
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3.5">
-                    {r.weightKg ? <>{r.weightKg} kg<span className="block text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "sin medidas"}</span></> : <span className="text-xs text-muted-foreground">Por pesar</span>}
+                    {r.weightKg ? (
+                      <>
+                        {r.weightKg} kg
+                        <span className="block text-xs text-muted-foreground">{r.dims ? `${r.dims} cm` : "sin medidas"}</span>
+                        {r.quote ? (
+                          <span className="mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                            ${r.quote.totalUsd}
+                            {r.quote.rateCurrency === "EUR" ? ` (€${r.quote.sourceTotal})` : ""}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Por pesar</span>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3.5">{r.receivedAt ?? <span className="text-xs text-muted-foreground">Aún no llega</span>}</td>
                   <td className="whitespace-nowrap px-3.5 py-3.5"><PackageStatusBadge status={r.status} origin={r.origin} /></td>

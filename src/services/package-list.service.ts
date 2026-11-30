@@ -5,6 +5,7 @@ import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { buildWaLink } from "@/lib/whatsapp";
 import { PACKAGE_STATUSES } from "@/lib/package-flow";
 import { formatPackageDims } from "@/lib/package-labels";
+import { resolvePackageQuote } from "@/lib/package-pricing";
 import { formatDate } from "@/lib/utils";
 import { getAllOrigins } from "@/services/origins.service";
 import type { PackagePieceItem, PackageRow } from "@/components/bodega/package-row";
@@ -28,11 +29,9 @@ export type PackageListOpts = {
 
 function buildPackageWhere(opts: PackageListOpts, includePiecesSearch = true): Prisma.PackageWhereInput {
   const q = opts.q?.trim();
-  // `Order.number` es INT4 en PostgreSQL (máx. 2_147_483_647): un tracking numérico largo no debe consultarse como order.number
   const parsedOrderNum = q && /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : NaN;
   const orderNumberQuery =
     Number.isInteger(parsedOrderNum) && parsedOrderNum > 0 && parsedOrderNum <= 2_147_483_647 ? parsedOrderNum : null;
-  // Permite buscar también por número de cliente aunque tenga otro prefijo por país (ej. "GSC-1003" o "1003")
   const clientNumMatch = q?.match(/(?:^|[\s-])(\d{3,6})$/);
   const clientNumberQuery = clientNumMatch ? Number(clientNumMatch[1]) : null;
 
@@ -52,14 +51,14 @@ function buildPackageWhere(opts: PackageListOpts, includePiecesSearch = true): P
             { client: { name: { contains: q, mode: "insensitive" } } },
             { client: { profile: { clientCode: { contains: q, mode: "insensitive" } } } },
             ...(clientNumberQuery !== null ? [{ client: { profile: { clientNumber: clientNumberQuery } } }] : []),
-            ...(orderNumberQuery !== null ? [{ order: { number: orderNumberQuery } }] : []), // buscar por «#10»
+            ...(orderNumberQuery !== null ? [{ order: { number: orderNumberQuery } }] : []),
           ],
         }
       : {}),
   };
 }
 
-/** Filas ya serializadas (strings) para la tabla de bodega/admin. Sin datos financieros. */
+/** Filas ya serializadas (strings) para la tabla de bodega/admin. */
 export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow[]> {
   const origins = await getAllOrigins();
 
@@ -72,6 +71,9 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
   } satisfies Prisma.PackageSelect;
 
   type BasePkg = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -84,6 +86,9 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       skip: opts.skip,
       select: {
         ...baseSelect,
+        rateCurrency: true,
+        ratePerKg: true,
+        rateExchangeToUsd: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -116,6 +121,20 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       images: pc.images,
     }));
 
+    const weightStr = p.weightKg?.toString() ?? null;
+    const ratePerKgStr = p.ratePerKg?.toString() ?? null;
+    const rateExStr = p.rateExchangeToUsd?.toString() ?? null;
+    const quote = resolvePackageQuote(
+      {
+        origin: p.origin,
+        weightKg: weightStr,
+        rateCurrency: p.rateCurrency,
+        ratePerKg: ratePerKgStr,
+        rateExchangeToUsd: rateExStr,
+      },
+      origins,
+    );
+
     return {
       id: p.id,
       clientId: p.clientId,
@@ -134,11 +153,15 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       status: p.status,
       origin: p.origin,
       shipmentType: p.shipmentType,
-      weightKg: p.weightKg?.toString() ?? null,
+      weightKg: weightStr,
       lengthCm: p.lengthCm?.toString() ?? null,
       widthCm: p.widthCm?.toString() ?? null,
       heightCm: p.heightCm?.toString() ?? null,
       dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
+      rateCurrency: p.rateCurrency ?? null,
+      ratePerKg: ratePerKgStr,
+      rateExchangeToUsd: rateExStr,
+      quote,
       estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
       estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
       receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,
@@ -158,14 +181,9 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
 /** Versión paginada: devuelve filas de la página actual + total real para controles de paginación. */
 export async function listPackageRowsPage(opts: Omit<PackageListOpts, "take" | "skip"> & { page: number; pageSize?: number }) {
   const pageSize = opts.pageSize ?? 50;
-  let countPromise: Promise<number>;
-  try {
-    countPromise = prisma.package.count({ where: buildPackageWhere(opts, true) }).catch(() =>
-      prisma.package.count({ where: buildPackageWhere(opts, false) }),
-    );
-  } catch {
-    countPromise = prisma.package.count({ where: buildPackageWhere(opts, false) });
-  }
+  const countPromise = prisma.package
+    .count({ where: buildPackageWhere(opts, true) })
+    .catch(() => prisma.package.count({ where: buildPackageWhere(opts, false) }));
   const [rows, total] = await Promise.all([
     listPackageRows({ ...opts, take: pageSize, skip: (opts.page - 1) * pageSize }),
     countPromise,

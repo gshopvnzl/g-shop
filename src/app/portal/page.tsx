@@ -8,6 +8,7 @@ import { logout } from "@/actions/auth";
 import { LogisticsIllustration } from "@/components/auth/logistics-illustration";
 import { PackageCard, type ClientPackage } from "@/components/portal/package-card";
 import { PackageFilters } from "@/components/portal/package-filters";
+import { PortalQuoteSummary, type QuotedPackageSummaryItem } from "@/components/portal/portal-quote-summary";
 import { PreAlertButton } from "@/components/portal/pre-alert-form";
 import { PreAlertsSection, type PreAlertItem } from "@/components/portal/pre-alerts-section";
 import { RecentUpdates, type RecentUpdateItem } from "@/components/portal/recent-updates";
@@ -18,9 +19,10 @@ import { SummaryChips } from "@/components/portal/summary-chips";
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/ui/pagination";
 import { parsePositive, parseWeightRange } from "@/lib/package-filters";
 import { formatPackageDims } from "@/lib/package-labels";
+import { resolvePackageQuote } from "@/lib/package-pricing";
 import { parseOrigin, parseShipment, parseStatus } from "@/services/package-list.service";
 import { getSettings } from "@/services/settings.service";
-import { getActiveOrigins } from "@/services/origins.service";
+import { getActiveOrigins, getAllOrigins } from "@/services/origins.service";
 import { buildWaLink } from "@/lib/whatsapp";
 
 export const metadata = { title: "Mi panel" };
@@ -34,7 +36,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [user, settings, addresses, grouped, preAlertRows, recentHistory, origins] = await Promise.all([
+  const [user, settings, addresses, grouped, preAlertRows, recentHistory, origins, allOrigins] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: me.id },
       select: {
@@ -73,6 +75,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       },
     }),
     getActiveOrigins(),
+    getAllOrigins(),
   ]);
 
   const counts: Record<string, number> = {};
@@ -122,6 +125,9 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
   } satisfies Prisma.PackageSelect;
 
   type PortalPkgRow = Prisma.PackageGetPayload<{ select: typeof baseSelect }> & {
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string }[] }[];
   };
 
@@ -138,6 +144,9 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         // `notes` (observaciones internas de bodega) NO se selecciona
         select: {
           ...baseSelect,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
           pieces: {
             orderBy: { createdAt: "asc" },
             select: {
@@ -165,13 +174,92 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     ]);
   }
 
-  const list: ClientPackage[] = pkgs.map((p) => ({
-    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,
-    origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
-    weightKg: p.weightKg?.toString() ?? null,
-    dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
-    estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate, receivedAt: p.receivedAt,
-  }));
+  // Paquetes activos (no entregados) del cliente para armar su resumen total de cotización arriba
+  type ActiveForQuoteRow = {
+    id: string;
+    trackingCode: string;
+    description: string | null;
+    origin: string;
+    weightKg: { toString(): string } | null;
+    rateCurrency?: string | null;
+    ratePerKg?: { toString(): string } | null;
+    rateExchangeToUsd?: { toString(): string } | null;
+  };
+  let activeForQuote: ActiveForQuoteRow[] = [];
+  try {
+    activeForQuote = await prisma.package.findMany({
+      where: { clientId: me.id, status: { notIn: ["DELIVERED", "PRE_ALERT"] } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        trackingCode: true,
+        description: true,
+        origin: true,
+        weightKg: true,
+        rateCurrency: true,
+        ratePerKg: true,
+        rateExchangeToUsd: true,
+      },
+    });
+  } catch {
+    activeForQuote = await prisma.package.findMany({
+      where: { clientId: me.id, status: { notIn: ["DELIVERED", "PRE_ALERT"] } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { id: true, trackingCode: true, description: true, origin: true, weightKg: true },
+    });
+  }
+
+  const quotedSummaryItems: QuotedPackageSummaryItem[] = [];
+  let pendingWeightCount = 0;
+  for (const ap of activeForQuote) {
+    if (!ap.weightKg) {
+      pendingWeightCount++;
+      continue;
+    }
+    const q = resolvePackageQuote(
+      {
+        origin: ap.origin,
+        weightKg: ap.weightKg.toString(),
+        rateCurrency: ap.rateCurrency,
+        ratePerKg: ap.ratePerKg?.toString(),
+        rateExchangeToUsd: ap.rateExchangeToUsd?.toString(),
+      },
+      allOrigins,
+    );
+    if (q) {
+      quotedSummaryItems.push({
+        id: ap.id,
+        trackingCode: ap.trackingCode,
+        description: ap.description,
+        origin: ap.origin,
+        quote: q,
+      });
+    }
+  }
+
+  const list: ClientPackage[] = pkgs.map((p) => {
+    const weightStr = p.weightKg?.toString() ?? null;
+    const quote = resolvePackageQuote(
+      {
+        origin: p.origin,
+        weightKg: weightStr,
+        rateCurrency: p.rateCurrency,
+        ratePerKg: p.ratePerKg?.toString(),
+        rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+      },
+      allOrigins,
+    );
+    return {
+      id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,
+      origin: p.origin, order: p.order, status: p.status, shipmentType: p.shipmentType,
+      weightKg: weightStr,
+      dims: formatPackageDims(p.lengthCm, p.widthCm, p.heightCm),
+      quote,
+      estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate, receivedAt: p.receivedAt,
+    };
+  });
 
   const preAlerts: PreAlertItem[] = preAlertRows.map((p) => ({
     id: p.id,
@@ -292,6 +380,15 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       {/* ───── Actualizaciones recientes in-app (últimos 7 días) ───── */}
       <RecentUpdates items={recentUpdates} />
 
+      {/* ───── Cotización automática lista + Precio total a pagar + Botón al asesor por WhatsApp ───── */}
+      <PortalQuoteSummary
+        items={quotedSummaryItems}
+        pendingWeightCount={pendingWeightCount}
+        clientCode={clientCode}
+        whatsappNumber={settings.whatsappNumber}
+        origins={origins}
+      />
+
       {/* ───── Mis pre-alertas (siempre a la vista) ───── */}
       <PreAlertsSection items={preAlerts} defaultOrigin={settings.defaultPackageOrigin} origins={origins} />
 
@@ -310,7 +407,11 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
                 : "Aún no tienes envíos. Pulsa «Pre-alertar paquete» cuando hagas una compra."}
           </div>
         ) : (
-          <ul className="space-y-3">{list.map((p) => <PackageCard key={p.id} pkg={p} />)}</ul>
+          <ul className="space-y-3">
+            {list.map((p) => (
+              <PackageCard key={p.id} pkg={p} clientCode={clientCode} whatsappNumber={settings.whatsappNumber} />
+            ))}
+          </ul>
         )}
         <Pagination
           basePath="/portal"

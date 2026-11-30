@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { OrderLinkSelect } from "@/components/bodega/order-link-select";
 import { PackagePhotoField } from "@/components/bodega/package-photo-field";
+import { PackageRateCalculator } from "@/components/bodega/package-rate-calculator";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { registerPackage } from "@/actions/warehouse";
 import { DEFAULT_ORIGINS, SHIPMENT_LABEL, type OriginOption, type PackageOrigin } from "@/lib/constants";
@@ -85,13 +86,13 @@ export function PackageForm({
           </Select>
         </Field>
 
-        <Field label="Peso en kg (opcional)"><Input name="weightKg" inputMode="decimal" placeholder="0.00" /></Field>
-        <Field label="Llegada estimada (opcional)"><Input name="estimatedArrivalDate" type="date" /></Field>
+        <PackageRateCalculator key={`rate-${resetKey}`} originCode={origin} origins={origins} />
         <div className="grid grid-cols-3 gap-3 sm:col-span-2">
           <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" /></Field>
           <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" /></Field>
           <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" /></Field>
         </div>
+        <Field label="Llegada estimada (opcional)" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" /></Field>
         <PackagePhotoField key={`photo-${resetKey}`} />
         <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" className="min-h-[72px]" /></Field>
       </div>

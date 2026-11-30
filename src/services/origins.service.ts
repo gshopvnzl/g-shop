@@ -2,28 +2,52 @@ import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_ORIGINS, type OriginOption } from "@/lib/constants";
 
+export type SerializedOrigin = OriginOption & {
+  id: string;
+  isActive: boolean;
+  sortOrder: number;
+};
+
 /**
  * Devuelve todos los orígenes configurados en BD (si aún no hay ninguno, siembra los 4 base).
- * Si la tabla o alguna columna nueva todavía no existe (antes de correr db:upgrade13), cae limpiamente a DEFAULT_ORIGINS.
+ * Si la tabla o alguna columna nueva todavía no existe (antes de correr db:upgrade14), cae limpiamente a DEFAULT_ORIGINS.
  */
-export const getAllOrigins = cache(async () => {
+export const getAllOrigins = cache(async (): Promise<SerializedOrigin[]> => {
   try {
-    const rows = await prisma.shippingOrigin.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
-    if (rows.length > 0) return rows;
-    await prisma.shippingOrigin.createMany({
-      data: DEFAULT_ORIGINS.map((o, i) => ({
-        code: o.code,
-        label: o.label,
-        shortLabel: o.shortLabel,
-        receivedText: o.receivedText,
-        clientPrefix: o.clientPrefix ?? null,
-        color: o.color,
-        sortOrder: i,
-        isActive: true,
-      })),
-      skipDuplicates: true,
-    });
-    return prisma.shippingOrigin.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+    let rows = await prisma.shippingOrigin.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+    if (rows.length === 0) {
+      await prisma.shippingOrigin.createMany({
+        data: DEFAULT_ORIGINS.map((o, i) => ({
+          code: o.code,
+          label: o.label,
+          shortLabel: o.shortLabel,
+          receivedText: o.receivedText,
+          clientPrefix: o.clientPrefix ?? null,
+          rateCurrency: o.rateCurrency ?? (o.code === "COLOMBIA" ? "EUR" : "USD"),
+          ratePerKg: o.ratePerKg ?? null,
+          usdExchangeRate: o.usdExchangeRate ?? (o.code === "COLOMBIA" ? "1.08" : "1"),
+          color: o.color,
+          sortOrder: i,
+          isActive: true,
+        })),
+        skipDuplicates: true,
+      });
+      rows = await prisma.shippingOrigin.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+    }
+    return rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      label: r.label,
+      shortLabel: r.shortLabel,
+      receivedText: r.receivedText,
+      clientPrefix: r.clientPrefix ?? null,
+      rateCurrency: r.rateCurrency || (r.code === "COLOMBIA" ? "EUR" : "USD"),
+      ratePerKg: r.ratePerKg ? r.ratePerKg.toString() : null,
+      usdExchangeRate: r.usdExchangeRate ? r.usdExchangeRate.toString() : r.code === "COLOMBIA" ? "1.08" : "1",
+      color: r.color,
+      isActive: r.isActive,
+      sortOrder: r.sortOrder,
+    }));
   } catch {
     return DEFAULT_ORIGINS.map((o, i) => ({
       id: `default_${o.code.toLowerCase()}`,
@@ -32,15 +56,17 @@ export const getAllOrigins = cache(async () => {
       shortLabel: o.shortLabel,
       receivedText: o.receivedText,
       clientPrefix: o.clientPrefix ?? null,
+      rateCurrency: o.rateCurrency ?? (o.code === "COLOMBIA" ? "EUR" : "USD"),
+      ratePerKg: o.ratePerKg ?? null,
+      usdExchangeRate: o.usdExchangeRate ?? (o.code === "COLOMBIA" ? "1.08" : "1"),
       color: o.color,
       isActive: true,
       sortOrder: i,
-      createdAt: new Date(0),
     }));
   }
 });
 
-/** Orígenes activos listos para selects, filtros y badges (memoizado por request). */
+/** Orígenes activos listos para selects, filtros, tarifas y badges (memoizado por request). */
 export const getActiveOrigins = cache(async (): Promise<OriginOption[]> => {
   const all = await getAllOrigins();
   const active = all.filter((o) => o.isActive);
@@ -50,6 +76,9 @@ export const getActiveOrigins = cache(async (): Promise<OriginOption[]> => {
     shortLabel: o.shortLabel,
     receivedText: o.receivedText,
     clientPrefix: o.clientPrefix ?? null,
+    rateCurrency: o.rateCurrency ?? "USD",
+    ratePerKg: o.ratePerKg ?? null,
+    usdExchangeRate: o.usdExchangeRate ?? "1",
     color: o.color,
   }));
 });

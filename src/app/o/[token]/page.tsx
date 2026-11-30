@@ -11,7 +11,9 @@ import { StatusStepper } from "@/components/orders/status-stepper";
 import { TotalsBreakdown } from "@/components/orders/totals-breakdown";
 import { QuoteReview } from "@/components/portal/quote-review";
 import { OrderPackages, type OrderPackage } from "@/components/portal/order-packages";
+import { resolvePackageQuote } from "@/lib/package-pricing";
 import { findOrderByToken } from "@/services/access-token.service";
+import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
 import { DOC_TYPE_LABEL, PAYMENT_METHOD_LABEL, PORTAL_FLOW, STATUS_LABEL } from "@/lib/constants";
 import { D, round2 } from "@/lib/totals";
@@ -26,17 +28,31 @@ export default async function PortalPage(props: { params: Promise<{ token: strin
   const data = await findOrderByToken(token).catch(() => null);
   if (!data) notFound(); // mismo 404 para enlace inexistente, vencido o revocado
   const { order, packages: rawPackages, packagesMode } = data;
-  const packages: OrderPackage[] = rawPackages.map((p) => ({
-    id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, photoUrl: p.photoUrl, pieces: p.pieces ?? [], origin: p.origin, status: p.status, shipmentType: p.shipmentType,
-    weightKg: p.weightKg?.toString() ?? null,
-    dims: p.lengthCm && p.widthCm && p.heightCm ? `${p.lengthCm.toString()} × ${p.widthCm.toString()} × ${p.heightCm.toString()}` : null,
-    estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate,
-  }));
-
-  const [settings, accounts] = await Promise.all([
+  const [settings, accounts, allOrigins] = await Promise.all([
     getSettings(),
     prisma.paymentAccount.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+    getAllOrigins(),
   ]);
+
+  const packages: OrderPackage[] = rawPackages.map((p) => {
+    const weightStr = p.weightKg?.toString() ?? null;
+    return {
+      id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, photoUrl: p.photoUrl, pieces: p.pieces ?? [], origin: p.origin, status: p.status, shipmentType: p.shipmentType,
+      weightKg: weightStr,
+      dims: p.lengthCm && p.widthCm && p.heightCm ? `${p.lengthCm.toString()} × ${p.widthCm.toString()} × ${p.heightCm.toString()}` : null,
+      quote: resolvePackageQuote(
+        {
+          origin: p.origin,
+          weightKg: weightStr,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg?.toString(),
+          rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+        },
+        allOrigins,
+      ),
+      estimatedArrivalDate: p.estimatedArrivalDate, deliveredDate: p.deliveredDate,
+    };
+  });
 
   const expired = !!order.quoteExpiresAt && order.quoteExpiresAt < new Date();
   const reviewing = order.status === "QUOTED" && !expired;

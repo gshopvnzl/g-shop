@@ -11,8 +11,10 @@ import { nationalIdCandidates } from "@/lib/national-id";
 import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
 import { packageEditSchema, packageSchema } from "@/lib/package-schema";
+import { computePackageQuote, normalizeRateCurrency } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { audit } from "@/services/audit.service";
+import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
 import { IMAGE_STORAGE_URL_RE, STORAGE_KEY_RE, removeFile } from "@/lib/storage";
 
@@ -174,6 +176,46 @@ async function assertLinkableOrder(tx: Prisma.TransactionClient, orderId: string
   return o.id;
 }
 
+/** Calcula los campos de tarifa/cotización a guardar en Package combinando el formulario y la configuración del país. */
+async function buildQuoteData(input: {
+  origin: string;
+  weightKg?: string | null;
+  rateCurrency?: string;
+  ratePerKg?: string;
+  rateExchangeToUsd?: string;
+  fallbackRatePerKg?: string | null;
+  fallbackRateCurrency?: string | null;
+  fallbackExchangeToUsd?: string | null;
+}) {
+  const origins = await getAllOrigins();
+  const originCfg = origins.find((o) => o.code.toUpperCase() === input.origin.toUpperCase());
+
+  const rateCurrency = normalizeRateCurrency(
+    input.rateCurrency ?? input.fallbackRateCurrency ?? originCfg?.rateCurrency,
+    input.origin,
+  );
+  const ratePerKg = input.ratePerKg ?? input.fallbackRatePerKg ?? originCfg?.ratePerKg ?? null;
+  const rateExchangeToUsd =
+    rateCurrency === "USD"
+      ? "1"
+      : (input.rateExchangeToUsd ?? input.fallbackExchangeToUsd ?? originCfg?.usdExchangeRate ?? "1.08");
+
+  const quote = computePackageQuote({
+    weightKg: input.weightKg,
+    ratePerKg,
+    rateCurrency,
+    exchangeToUsd: rateExchangeToUsd,
+    originCode: input.origin,
+  });
+
+  return {
+    rateCurrency: ratePerKg ? rateCurrency : null,
+    ratePerKg: ratePerKg ?? null,
+    rateExchangeToUsd: ratePerKg ? rateExchangeToUsd : null,
+    quotedUsd: quote ? quote.totalUsd : null,
+  };
+}
+
 // ───────────── Registro de paquetes ─────────────
 
 /**
@@ -213,6 +255,18 @@ export async function registerPackage(formData: FormData) {
           throw new AppError("DUPLICATE", "Esa guía ya está registrada como «Por recibir» para este cliente.");
         }
 
+        const effectiveWeight = p.weightKg ?? existing?.weightKg?.toString() ?? null;
+        const quoteData = await buildQuoteData({
+          origin,
+          weightKg: effectiveWeight,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg,
+          rateExchangeToUsd: p.rateExchangeToUsd,
+          fallbackRatePerKg: existing?.ratePerKg?.toString() ?? null,
+          fallbackRateCurrency: existing?.rateCurrency ?? null,
+          fallbackExchangeToUsd: existing?.rateExchangeToUsd?.toString() ?? null,
+        });
+
         const data = {
           carrier: p.carrier ?? existing?.carrier ?? null,
           lotNumber: p.lotNumber ?? existing?.lotNumber ?? null,
@@ -225,6 +279,7 @@ export async function registerPackage(formData: FormData) {
           lengthCm: p.lengthCm ?? existing?.lengthCm ?? null,
           widthCm: p.widthCm ?? existing?.widthCm ?? null,
           heightCm: p.heightCm ?? existing?.heightCm ?? null,
+          ...quoteData,
           shipmentType: p.shipmentType,
           origin,
           orderId,
@@ -386,6 +441,13 @@ export async function updatePackage(packageId: string, formData: FormData) {
       const result = await prisma.$transaction(async (tx) => {
         const pkg = await tx.package.findUniqueOrThrow({ where: { id: packageId } });
         const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, pkg.clientId, pkg.orderId) : null;
+        const quoteData = await buildQuoteData({
+          origin: p.origin,
+          weightKg: p.weightKg ?? null,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg,
+          rateExchangeToUsd: p.rateExchangeToUsd,
+        });
 
         const updated = await tx.package.update({
           where: { id: packageId },
@@ -404,6 +466,7 @@ export async function updatePackage(packageId: string, formData: FormData) {
             lengthCm: p.lengthCm ?? null,
             widthCm: p.widthCm ?? null,
             heightCm: p.heightCm ?? null,
+            ...quoteData,
             shipmentType: p.shipmentType,
             estimatedArrivalDate: p.estimatedArrivalDate ?? null,
             notes: p.notes ?? null,
@@ -616,6 +679,13 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
         }
         const orderId = p.orderId ? await assertLinkableOrder(tx, p.orderId, pkg.clientId, pkg.orderId) : null;
         const now = new Date();
+        const quoteData = await buildQuoteData({
+          origin: p.origin,
+          weightKg: p.weightKg ?? null,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg,
+          rateExchangeToUsd: p.rateExchangeToUsd,
+        });
 
         const updated = await tx.package.update({
           where: { id: packageId },
@@ -634,6 +704,7 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
             lengthCm: p.lengthCm ?? null,
             widthCm: p.widthCm ?? null,
             heightCm: p.heightCm ?? null,
+            ...quoteData,
             shipmentType: p.shipmentType,
             estimatedArrivalDate: p.estimatedArrivalDate ?? null,
             notes: p.notes ?? null,

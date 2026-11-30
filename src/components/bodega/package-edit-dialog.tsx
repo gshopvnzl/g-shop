@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { OrderLinkSelect } from "@/components/bodega/order-link-select";
 import { PackagePhotoField } from "@/components/bodega/package-photo-field";
+import { PackageRateCalculator } from "@/components/bodega/package-rate-calculator";
 import type { PackageRow } from "@/components/bodega/package-row";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -58,13 +59,20 @@ export function PackageEditButton({
                 {Object.entries(SHIPMENT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </Select>
             </Field>
-            <Field label="Peso en kg (opcional)"><Input name="weightKg" inputMode="decimal" defaultValue={row.weightKg ?? ""} /></Field>
-            <Field label="Llegada estimada"><Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} /></Field>
+            <PackageRateCalculator
+              originCode={origin}
+              origins={origins}
+              defaultWeightKg={row.weightKg}
+              defaultRatePerKg={row.ratePerKg}
+              defaultRateCurrency={row.rateCurrency}
+              defaultExchangeToUsd={row.rateExchangeToUsd}
+            />
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">
               <Field label="Largo cm (opcional)"><Input name="lengthCm" inputMode="decimal" defaultValue={row.lengthCm ?? ""} /></Field>
               <Field label="Ancho cm (opcional)"><Input name="widthCm" inputMode="decimal" defaultValue={row.widthCm ?? ""} /></Field>
               <Field label="Alto cm (opcional)"><Input name="heightCm" inputMode="decimal" defaultValue={row.heightCm ?? ""} /></Field>
             </div>
+            <Field label="Llegada estimada" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" defaultValue={row.estimatedArrivalISO} /></Field>
             <PackagePhotoField initialUrl={row.photoUrl} initialKey={row.photoKey} />
             <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" defaultValue={row.notes ?? ""} className="min-h-[72px]" /></Field>
           </div>
