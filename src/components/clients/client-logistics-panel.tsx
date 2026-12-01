@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { bulkUpdatePackageStatus, deletePackage, updatePackagePaymentStatus } from "@/actions/warehouse";
 import { OriginBadge } from "@/components/bodega/origin-badge";
+import { PackageDeliveryButton } from "@/components/bodega/package-delivery-dialog";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
 import { PackageForm } from "@/components/bodega/package-form";
 import { PackagePiecesButton } from "@/components/bodega/package-pieces-dialog";
@@ -31,6 +32,10 @@ import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 import {
+  DELIVERY_METHOD_LABEL,
+  DELIVERY_METHOD_STYLE,
+  DELIVERY_STATUS_LABEL,
+  DELIVERY_STATUS_STYLE,
   PACKAGE_PAYMENT_LABEL,
   PACKAGE_PAYMENT_STYLE,
   PACKAGE_STATUS_LABEL,
@@ -411,6 +416,20 @@ export function ClientLogisticsPanel({
                             </span>
                             <OriginBadge origin={r.origin} origins={activeOrigins} />
                             <PackageStatusBadge status={r.status} origin={r.origin} />
+                            {r.deliveryMethod ? (
+                              <span
+                                title={[r.deliveryAddress, r.deliveryNotes].filter(Boolean).join(" · ") || undefined}
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${DELIVERY_METHOD_STYLE[r.deliveryMethod]}`}
+                              >
+                                {DELIVERY_METHOD_LABEL[r.deliveryMethod]}
+                                {r.deliveryAgency ? ` · ${r.deliveryAgency}` : ""}
+                              </span>
+                            ) : null}
+                            {r.deliveryStatus ? (
+                              <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${DELIVERY_STATUS_STYLE[r.deliveryStatus]}`}>
+                                {DELIVERY_STATUS_LABEL[r.deliveryStatus]}
+                              </span>
+                            ) : null}
                           </div>
 
                           <p className="text-xs text-muted-foreground">
@@ -595,6 +614,17 @@ export function ClientLogisticsPanel({
                         >
                           <Printer className="h-3.5 w-3.5" /> Etiqueta
                         </Link>
+                        {r.status !== "PRE_ALERT" ? (
+                          <PackageDeliveryButton
+                            row={r}
+                            onSaved={(description) =>
+                              setToast({
+                                title: "Retiro / entrega actualizado",
+                                description,
+                              })
+                            }
+                          />
+                        ) : null}
                         {nextStatuses.length > 0 ? (
                           <Select
                             aria-label={`Cambiar estado de ${r.trackingCode}`}

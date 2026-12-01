@@ -9,8 +9,9 @@ import { LogisticsIllustration } from "@/components/auth/logistics-illustration"
 import { PackageCard, type ClientPackage } from "@/components/portal/package-card";
 import { PackageFilters } from "@/components/portal/package-filters";
 import { PortalQuoteSummary, type ActivePortalAlertItem } from "@/components/portal/portal-quote-summary";
+import { PortalDeliveryBanner, type PortalDeliveryItem } from "@/components/portal/portal-delivery-banner";
 import type { PortalPaymentAccount } from "@/components/portal/portal-payment-proof-dialog";
-import type { PackagePaymentStatus } from "@/lib/constants";
+import type { DeliveryMethod, DeliveryRequestStatus, PackagePaymentStatus } from "@/lib/constants";
 import { PreAlertButton } from "@/components/portal/pre-alert-form";
 import { PreAlertsSection, type PreAlertItem } from "@/components/portal/pre-alerts-section";
 import { RecentUpdates, type RecentUpdateItem } from "@/components/portal/recent-updates";
@@ -201,6 +202,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
   type ActiveForQuoteRow = {
     id: string;
     trackingCode: string;
+    status: string;
     description: string | null;
     store: string | null;
     origin: string;
@@ -214,6 +216,11 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     ratePerKg?: { toString(): string } | null;
     rateExchangeToUsd?: { toString(): string } | null;
     paymentStatus?: string | null;
+    deliveryMethod?: string | null;
+    deliveryStatus?: string | null;
+    deliveryAgency?: string | null;
+    deliveryAddress?: string | null;
+    deliveryNotes?: string | null;
   };
   let activeForQuote: ActiveForQuoteRow[] = [];
   try {
@@ -224,6 +231,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       select: {
         id: true,
         trackingCode: true,
+        status: true,
         description: true,
         store: true,
         origin: true,
@@ -237,6 +245,11 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         ratePerKg: true,
         rateExchangeToUsd: true,
         paymentStatus: true,
+        deliveryMethod: true,
+        deliveryStatus: true,
+        deliveryAgency: true,
+        deliveryAddress: true,
+        deliveryNotes: true,
       },
     });
   } catch {
@@ -247,6 +260,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
       select: {
         id: true,
         trackingCode: true,
+        status: true,
         description: true,
         store: true,
         origin: true,
@@ -260,6 +274,23 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
 
   const normalizePayStatus = (v: string | null | undefined): PackagePaymentStatus =>
     v === "PAID" || v === "PROOF_SENT" ? v : "UNPAID";
+
+  const deliveryItems: PortalDeliveryItem[] = activeForQuote.map((ap) => ({
+    id: ap.id,
+    trackingCode: ap.trackingCode,
+    status: ap.status,
+    deliveryMethod:
+      ap.deliveryMethod === "PICKUP" || ap.deliveryMethod === "DELIVERY" || ap.deliveryMethod === "NATIONAL_SHIPPING"
+        ? (ap.deliveryMethod as DeliveryMethod)
+        : null,
+    deliveryStatus:
+      ap.deliveryStatus === "REQUESTED" || ap.deliveryStatus === "CONFIRMED" || ap.deliveryStatus === "COMPLETED"
+        ? (ap.deliveryStatus as DeliveryRequestStatus)
+        : null,
+    deliveryAgency: ap.deliveryAgency ?? null,
+    deliveryAddress: ap.deliveryAddress ?? null,
+    deliveryNotes: ap.deliveryNotes ?? null,
+  }));
 
   const alertItems: ActivePortalAlertItem[] = activeForQuote.map((ap) => ({
     id: ap.id,
@@ -439,6 +470,12 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         whatsappNumber={settings.whatsappNumber}
         origins={origins}
         paymentAccounts={paymentAccounts}
+      />
+
+      {/* ───── Banner de opciones de retiro / delivery / envío nacional ───── */}
+      <PortalDeliveryBanner
+        items={deliveryItems}
+        defaultAddress={[profile?.addressLine1, profile?.city, profile?.state].filter(Boolean).join(", ")}
       />
 
       {/* ───── Mis pre-alertas (siempre a la vista) ───── */}

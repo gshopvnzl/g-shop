@@ -324,3 +324,85 @@ export async function submitPackagePaymentProof(input: {
     return { count: updatedCount };
   });
 }
+
+const deliveryRequestSchema = z.object({
+  packageIds: z.array(z.string().min(1)).min(1, "Selecciona al menos un paquete").max(50),
+  method: z.enum(["PICKUP", "DELIVERY", "NATIONAL_SHIPPING"]),
+  agency: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
+  address: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(300).optional()),
+  notes: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(300).optional()),
+});
+
+/** El cliente elige cómo desea retirar/recibir sus paquetes activos (Retiro en almacén, Delivery o Envío nacional). */
+export async function requestPackageDelivery(input: {
+  packageIds: string[];
+  method: "PICKUP" | "DELIVERY" | "NATIONAL_SHIPPING";
+  agency?: string;
+  address?: string;
+  notes?: string;
+}) {
+  return safe(async () => {
+    const me = await requireRole(CLIENT_ROLES);
+    rateLimit(`delivery-req:${me.id}`, 20, 10 * 60_000);
+    const parsed = deliveryRequestSchema.parse(input);
+
+    if (parsed.method === "NATIONAL_SHIPPING" && !parsed.agency) {
+      throw new AppError("VALIDATION", "Indica la agencia de envío nacional (MRW, Zoom, Tealca, Domesa…).");
+    }
+    if ((parsed.method === "DELIVERY" || parsed.method === "NATIONAL_SHIPPING") && !parsed.address) {
+      throw new AppError("VALIDATION", "Indica la dirección exacta de entrega o la oficina/ciudad de destino.");
+    }
+
+    const updatedCount = await prisma.$transaction(async (tx) => {
+      // Anti-IDOR: solo paquetes activos propios que ya no sean pre-alerta ni estén entregados
+      const own = await tx.package.findMany({
+        where: {
+          id: { in: parsed.packageIds },
+          clientId: me.id,
+          status: { notIn: ["PRE_ALERT", "DELIVERED"] },
+        },
+        select: { id: true, trackingCode: true },
+      });
+      if (own.length === 0) {
+        throw new AppError("NOT_FOUND", "No hay paquetes activos disponibles para coordinar entrega.");
+      }
+
+      await tx.package.updateMany({
+        where: { id: { in: own.map((o) => o.id) } },
+        data: {
+          deliveryMethod: parsed.method,
+          deliveryStatus: "REQUESTED",
+          deliveryAgency: parsed.method === "PICKUP" ? null : parsed.agency ?? null,
+          deliveryAddress: parsed.method === "PICKUP" ? null : parsed.address ?? null,
+          deliveryNotes: parsed.notes ?? null,
+          deliveryRequestedAt: new Date(),
+        },
+      });
+
+      await audit(tx, {
+        actorId: me.id,
+        actorType: "CLIENT",
+        action: "package.delivery_requested",
+        entity: "Package",
+        entityId: own[0].id,
+        after: {
+          count: own.length,
+          method: parsed.method,
+          agency: parsed.agency ?? null,
+          trackings: own.map((o) => o.trackingCode),
+        },
+      });
+
+      return own.length;
+    });
+
+    revalidatePath("/portal");
+    revalidatePath("/portal/paquetes/[packageId]", "page");
+    revalidatePath("/admin");
+    revalidatePath("/admin/packages");
+    revalidatePath("/admin/clients");
+    revalidatePath(`/admin/clients/${me.id}`);
+    revalidatePath("/bodega/paquetes");
+    return { count: updatedCount, method: parsed.method };
+  });
+}

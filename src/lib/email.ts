@@ -265,3 +265,68 @@ export async function sendPackagePaymentApprovedEmail(input: {
     html,
   });
 }
+
+export async function sendPackageDeliveryEmail(input: {
+  to?: string | null;
+  clientName: string;
+  businessName: string;
+  trackingCode: string;
+  last4: string;
+  methodLabel: string;
+  statusLabel: string;
+  agency?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}) {
+  if (!input.to) return;
+  const brand = escapeHtml(input.businessName || "Go Shop");
+  const firstName = escapeHtml(input.clientName.split(" ")[0] || "Cliente");
+  const tracking = escapeHtml(input.trackingCode);
+  const last4 = escapeHtml(input.last4);
+  const method = escapeHtml(input.methodLabel);
+  const status = escapeHtml(input.statusLabel);
+  const portalLink = `${appBaseUrl()}/portal`;
+
+  const detailsLines = [
+    ...(input.agency ? [`Agencia / zona: ${input.agency}`] : []),
+    ...(input.address ? [`Dirección / oficina: ${input.address}`] : []),
+    ...(input.notes ? [`Indicaciones: ${input.notes}`] : []),
+  ];
+
+  const detailsHtml = detailsLines.length
+    ? `<div style="margin:14px 0;padding:12px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;line-height:1.6;">
+        ${detailsLines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}
+      </div>`
+    : "";
+
+  const html = `
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
+    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+    <h1 style="font-size:20px;margin:0 0 12px;">Actualización de retiro / entrega, ${firstName}</h1>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 12px;">
+      Tu solicitud de <strong>${method}</strong> para el paquete <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>) fue actualizada a:
+    </p>
+    <p style="display:inline-block;margin:0 0 12px;padding:7px 14px;background:#111827;color:#ffffff;border-radius:999px;font-weight:700;font-size:13px;">${status}</p>
+    ${detailsHtml}
+    <p style="margin:20px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#f59e0b;color:#111827;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Ver mi paquete en el portal</a>
+    </p>
+  </div>`;
+
+  const text = [
+    `Hola ${input.clientName.split(" ")[0] || "Cliente"},`,
+    "",
+    `Tu solicitud de ${input.methodLabel} para el paquete ${input.trackingCode} (Ult. 4: ${input.last4}) paso a: ${input.statusLabel}.`,
+    ...detailsLines,
+    "",
+    `Ver en el portal: ${portalLink}`,
+  ].join("\n");
+
+  return sendEmail({
+    to: input.to,
+    brandName: input.businessName,
+    subject: `Entrega ${input.statusLabel} - Paquete ${input.last4} (${input.businessName || "Go Shop"})`,
+    text,
+    html,
+  });
+}

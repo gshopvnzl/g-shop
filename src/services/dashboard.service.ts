@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { STATUS_ORDER } from "@/lib/constants";
+import { STATUS_ORDER, type DeliveryMethod } from "@/lib/constants";
 import { formatPackageDims } from "@/lib/package-labels";
 import { resolvePackageQuote } from "@/lib/package-pricing";
 import { getAllOrigins } from "@/services/origins.service";
@@ -137,6 +137,63 @@ export async function getDashboardData() {
     recentPackageProofs = [];
   }
 
+  // Solicitudes de retiro / delivery / envío nacional pendientes por coordinar (fallback seguro antes de v16)
+  let deliveryRequestsCount = 0;
+  let recentDeliveryRequests: {
+    id: string;
+    trackingCode: string;
+    origin: string;
+    deliveryMethod: DeliveryMethod;
+    deliveryAgency: string | null;
+    deliveryAddress: string | null;
+    deliveryNotes: string | null;
+    deliveryRequestedAt: Date | null;
+    clientId: string;
+    clientName: string;
+    clientCode: string;
+  }[] = [];
+
+  try {
+    const [delCount, delRows] = await Promise.all([
+      prisma.package.count({ where: { deliveryStatus: "REQUESTED" } }),
+      prisma.package.findMany({
+        where: { deliveryStatus: "REQUESTED", deliveryMethod: { not: null } },
+        orderBy: [{ deliveryRequestedAt: "desc" }, { updatedAt: "desc" }],
+        take: 8,
+        select: {
+          id: true,
+          trackingCode: true,
+          origin: true,
+          deliveryMethod: true,
+          deliveryAgency: true,
+          deliveryAddress: true,
+          deliveryNotes: true,
+          deliveryRequestedAt: true,
+          client: { select: { id: true, name: true, profile: { select: { clientCode: true } } } },
+        },
+      }),
+    ]);
+    deliveryRequestsCount = delCount;
+    recentDeliveryRequests = delRows
+      .filter((r) => r.deliveryMethod === "PICKUP" || r.deliveryMethod === "DELIVERY" || r.deliveryMethod === "NATIONAL_SHIPPING")
+      .map((r) => ({
+        id: r.id,
+        trackingCode: r.trackingCode,
+        origin: r.origin,
+        deliveryMethod: r.deliveryMethod as DeliveryMethod,
+        deliveryAgency: r.deliveryAgency,
+        deliveryAddress: r.deliveryAddress,
+        deliveryNotes: r.deliveryNotes,
+        deliveryRequestedAt: r.deliveryRequestedAt,
+        clientId: r.client.id,
+        clientName: r.client.name,
+        clientCode: r.client.profile?.clientCode ?? "—",
+      }));
+  } catch {
+    deliveryRequestsCount = 0;
+    recentDeliveryRequests = [];
+  }
+
   const collectedMap = new Map<string, number>();
   for (const p of monthPayments) {
     const c = p.order.currency;
@@ -161,6 +218,8 @@ export async function getDashboardData() {
     toVerify,
     packageProofsCount,
     recentPackageProofs,
+    deliveryRequestsCount,
+    recentDeliveryRequests,
     quotesResponded,
     preAlertsCount,
     recentPreAlerts: recentPreAlerts.map((p) => ({

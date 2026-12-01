@@ -183,3 +183,32 @@ export function getOriginShort(code: string, origins?: OriginOption[]): string {
 }
 
 export const PRE_ALERT_STORES = ["Shein", "Amazon", "AliExpress", "Temu", "eBay", "Walmart"] as const;
+
+export type DeliveryMethod = "PICKUP" | "DELIVERY" | "NATIONAL_SHIPPING";
+export type DeliveryRequestStatus = "REQUESTED" | "CONFIRMED" | "COMPLETED";
+
+export const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = {
+  PICKUP: "Retiro en almacén",
+  DELIVERY: "Delivery en destino",
+  NATIONAL_SHIPPING: "Envío nacional",
+};
+
+export const DELIVERY_METHOD_STYLE: Record<DeliveryMethod, string> = {
+  PICKUP: "border-sky-200 bg-sky-50 text-sky-800",
+  DELIVERY: "border-violet-200 bg-violet-50 text-violet-800",
+  NATIONAL_SHIPPING: "border-amber-200 bg-amber-50 text-amber-800",
+};
+
+export const DELIVERY_STATUS_LABEL: Record<DeliveryRequestStatus, string> = {
+  REQUESTED: "Por coordinar",
+  CONFIRMED: "Confirmado / programado",
+  COMPLETED: "Despachado / entregado",
+};
+
+export const DELIVERY_STATUS_STYLE: Record<DeliveryRequestStatus, string> = {
+  REQUESTED: "border-amber-300 bg-amber-50 text-amber-900",
+  CONFIRMED: "border-blue-200 bg-blue-50 text-blue-800",
+  COMPLETED: "border-emerald-200 bg-emerald-50 text-emerald-800",
+};
+
+export const NATIONAL_CARRIERS = ["MRW", "Zoom", "Tealca", "Domesa", "Liberty Express", "Otro"] as const;

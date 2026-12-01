@@ -1,5 +1,5 @@
 import type { Prisma, PackageStatus, ShipmentType } from "@prisma/client";
-import type { PackageOrigin, PackagePaymentStatus } from "@/lib/constants";
+import type { DeliveryMethod, DeliveryRequestStatus, PackageOrigin, PackagePaymentStatus } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { buildWaLink } from "@/lib/whatsapp";
@@ -20,12 +20,17 @@ export const parseOrigin = (s?: string): PackageOrigin | undefined => {
 export const parsePaymentStatus = (s?: string): PackagePaymentStatus | undefined =>
   s === "UNPAID" || s === "PROOF_SENT" || s === "PAID" ? s : undefined;
 
+export type DeliveryFilter = DeliveryMethod | "REQUESTED";
+export const parseDeliveryFilter = (s?: string): DeliveryFilter | undefined =>
+  s === "PICKUP" || s === "DELIVERY" || s === "NATIONAL_SHIPPING" || s === "REQUESTED" ? s : undefined;
+
 export type PackageListOpts = {
   status?: PackageStatus;
   shipmentType?: ShipmentType;
   origin?: PackageOrigin;
   lot?: string;
   paymentStatus?: PackagePaymentStatus;
+  delivery?: DeliveryFilter;
   q?: string;
   clientId?: string;
   take?: number;
@@ -47,6 +52,11 @@ function buildPackageWhere(opts: PackageListOpts, includeExtended = true): Prism
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(lot ? { lotNumber: { equals: lot, mode: "insensitive" } } : {}),
     ...(includeExtended && opts.paymentStatus ? { paymentStatus: opts.paymentStatus } : {}),
+    ...(includeExtended && opts.delivery === "REQUESTED"
+      ? { deliveryStatus: "REQUESTED" }
+      : includeExtended && opts.delivery
+        ? { deliveryMethod: opts.delivery }
+        : {}),
     ...(opts.clientId ? { clientId: opts.clientId } : {}),
     ...(q
       ? {
@@ -88,6 +98,12 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     paymentProofUrl?: string | null;
     paymentProofNote?: string | null;
     paidAt?: Date | null;
+    deliveryMethod?: string | null;
+    deliveryStatus?: string | null;
+    deliveryAgency?: string | null;
+    deliveryAddress?: string | null;
+    deliveryNotes?: string | null;
+    deliveryRequestedAt?: Date | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -109,6 +125,12 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
         paymentProofUrl: true,
         paymentProofNote: true,
         paidAt: true,
+        deliveryMethod: true,
+        deliveryStatus: true,
+        deliveryAgency: true,
+        deliveryAddress: true,
+        deliveryNotes: true,
+        deliveryRequestedAt: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -197,6 +219,18 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       paymentProofUrl: p.paymentProofUrl ?? null,
       paymentProofNote: p.paymentProofNote ?? null,
       paidAt: p.paidAt ? formatDate(p.paidAt) : null,
+      deliveryMethod:
+        p.deliveryMethod === "PICKUP" || p.deliveryMethod === "DELIVERY" || p.deliveryMethod === "NATIONAL_SHIPPING"
+          ? (p.deliveryMethod as DeliveryMethod)
+          : null,
+      deliveryStatus:
+        p.deliveryStatus === "REQUESTED" || p.deliveryStatus === "CONFIRMED" || p.deliveryStatus === "COMPLETED"
+          ? (p.deliveryStatus as DeliveryRequestStatus)
+          : null,
+      deliveryAgency: p.deliveryAgency ?? null,
+      deliveryAddress: p.deliveryAddress ?? null,
+      deliveryNotes: p.deliveryNotes ?? null,
+      deliveryRequestedAt: p.deliveryRequestedAt ? formatDate(p.deliveryRequestedAt, true) : null,
       estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
       estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
       receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,

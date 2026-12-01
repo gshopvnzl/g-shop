@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { OriginBadge } from "@/components/bodega/origin-badge";
+import { PackageDeliveryButton } from "@/components/bodega/package-delivery-dialog";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
 import { PackagePiecesButton } from "@/components/bodega/package-pieces-dialog";
 import { PackageReceiveButton } from "@/components/bodega/package-receive-dialog";
@@ -17,6 +18,10 @@ import { Toast, type ToastMessage } from "@/components/ui/toast";
 import { bulkUpdatePackageStatus, deletePackage, reassignPackage, updatePackagePaymentStatus } from "@/actions/warehouse";
 import {
   DEFAULT_ORIGINS,
+  DELIVERY_METHOD_LABEL,
+  DELIVERY_METHOD_STYLE,
+  DELIVERY_STATUS_LABEL,
+  DELIVERY_STATUS_STYLE,
   PACKAGE_PAYMENT_LABEL,
   PACKAGE_PAYMENT_STYLE,
   PACKAGE_STATUS_LABEL,
@@ -310,6 +315,22 @@ export function PackageTable({
                       {r.estimatedArrival ? (
                         <span className="block text-[11px] text-muted-foreground">Est. {r.estimatedArrival}</span>
                       ) : null}
+                      {r.deliveryMethod ? (
+                        <div
+                          className="flex flex-wrap items-center gap-1 pt-0.5"
+                          title={[r.deliveryAddress, r.deliveryNotes].filter(Boolean).join(" · ") || undefined}
+                        >
+                          <span className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${DELIVERY_METHOD_STYLE[r.deliveryMethod]}`}>
+                            {DELIVERY_METHOD_LABEL[r.deliveryMethod]}
+                            {r.deliveryAgency ? ` · ${r.deliveryAgency}` : ""}
+                          </span>
+                          {r.deliveryStatus ? (
+                            <span className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${DELIVERY_STATUS_STYLE[r.deliveryStatus]}`}>
+                              {DELIVERY_STATUS_LABEL[r.deliveryStatus]}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </td>
                   <td className="w-[235px] px-3 py-3">
@@ -359,6 +380,18 @@ export function PackageTable({
                         >
                           <Printer className="h-3.5 w-3.5" />
                         </Link>
+                        {role === "ADMIN" && r.status !== "PRE_ALERT" ? (
+                          <PackageDeliveryButton
+                            compact
+                            row={r}
+                            onSaved={(description) =>
+                              setToast({
+                                title: "Retiro / entrega actualizado",
+                                description,
+                              })
+                            }
+                          />
+                        ) : null}
                         {role === "ADMIN" ? (
                           <button
                             type="button"

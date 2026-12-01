@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import type { PackageStatus, Prisma } from "@prisma/client";
-import type { PackagePaymentStatus } from "@/lib/constants";
+import type { DeliveryMethod, DeliveryRequestStatus, PackagePaymentStatus } from "@/lib/constants";
 import type { PackagePieceItem, PackageRow } from "@/components/bodega/package-row";
 import { formatClientCodeForOrigin } from "@/lib/client-code";
 import { formatPackageDims } from "@/lib/package-labels";
@@ -118,6 +118,12 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
     paymentProofUrl?: string | null;
     paymentProofNote?: string | null;
     paidAt?: Date | null;
+    deliveryMethod?: string | null;
+    deliveryStatus?: string | null;
+    deliveryAgency?: string | null;
+    deliveryAddress?: string | null;
+    deliveryNotes?: string | null;
+    deliveryRequestedAt?: Date | null;
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -139,6 +145,12 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
         paymentProofUrl: true,
         paymentProofNote: true,
         paidAt: true,
+        deliveryMethod: true,
+        deliveryStatus: true,
+        deliveryAgency: true,
+        deliveryAddress: true,
+        deliveryNotes: true,
+        deliveryRequestedAt: true,
         pieces: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -314,6 +326,18 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       paymentProofUrl: p.paymentProofUrl ?? null,
       paymentProofNote: p.paymentProofNote ?? null,
       paidAt: p.paidAt ? formatDate(p.paidAt) : null,
+      deliveryMethod:
+        p.deliveryMethod === "PICKUP" || p.deliveryMethod === "DELIVERY" || p.deliveryMethod === "NATIONAL_SHIPPING"
+          ? (p.deliveryMethod as DeliveryMethod)
+          : null,
+      deliveryStatus:
+        p.deliveryStatus === "REQUESTED" || p.deliveryStatus === "CONFIRMED" || p.deliveryStatus === "COMPLETED"
+          ? (p.deliveryStatus as DeliveryRequestStatus)
+          : null,
+      deliveryAgency: p.deliveryAgency ?? null,
+      deliveryAddress: p.deliveryAddress ?? null,
+      deliveryNotes: p.deliveryNotes ?? null,
+      deliveryRequestedAt: p.deliveryRequestedAt ? formatDate(p.deliveryRequestedAt, true) : null,
       estimatedArrival: p.estimatedArrivalDate ? formatDate(p.estimatedArrivalDate) : null,
       estimatedArrivalISO: p.estimatedArrivalDate ? p.estimatedArrivalDate.toISOString().slice(0, 10) : "",
       receivedAt: p.receivedAt ? formatDate(p.receivedAt) : null,

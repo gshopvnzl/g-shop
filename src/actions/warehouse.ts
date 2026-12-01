@@ -14,7 +14,8 @@ import { packageEditSchema, packageSchema } from "@/lib/package-schema";
 import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, resolvePackageQuote } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
-import { isEmailConfigured, sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
+import { isEmailConfigured, sendPackageDeliveryEmail, sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
+import { DELIVERY_METHOD_LABEL, DELIVERY_STATUS_LABEL } from "@/lib/constants";
 import { audit } from "@/services/audit.service";
 import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
@@ -1016,5 +1017,96 @@ export async function receivePreAlert(packageId: string, formData: FormData) {
       }
       throw e;
     }
+  });
+}
+
+// ───────────── Gestión de retiro / delivery / envío nacional (ADMIN) ─────────────
+
+const manageDeliverySchema = z.object({
+  packageId: z.string().min(1),
+  method: z.enum(["PICKUP", "DELIVERY", "NATIONAL_SHIPPING"]).nullable(),
+  status: z.enum(["REQUESTED", "CONFIRMED", "COMPLETED"]).nullable(),
+  agency: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(80).nullable().optional()),
+  address: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(300).nullable().optional()),
+  notes: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(300).nullable().optional()),
+});
+
+export async function managePackageDelivery(input: {
+  packageId: string;
+  method: "PICKUP" | "DELIVERY" | "NATIONAL_SHIPPING" | null;
+  status: "REQUESTED" | "CONFIRMED" | "COMPLETED" | null;
+  agency?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}) {
+  return safe(async () => {
+    const admin = await requireRole(["ADMIN"]);
+    const d = manageDeliverySchema.parse(input);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.findUniqueOrThrow({
+        where: { id: d.packageId },
+        select: {
+          id: true,
+          clientId: true,
+          orderId: true,
+          trackingCode: true,
+          deliveryMethod: true,
+          deliveryStatus: true,
+          client: { select: { name: true, email: true } },
+        },
+      });
+
+      const cleared = !d.method;
+      const nextStatus = cleared ? null : d.status ?? "CONFIRMED";
+
+      await tx.package.update({
+        where: { id: pkg.id },
+        data: {
+          deliveryMethod: cleared ? null : d.method,
+          deliveryStatus: nextStatus,
+          deliveryAgency: cleared || d.method === "PICKUP" ? null : d.agency ?? null,
+          deliveryAddress: cleared || d.method === "PICKUP" ? null : d.address ?? null,
+          deliveryNotes: cleared ? null : d.notes ?? null,
+          ...(cleared ? { deliveryRequestedAt: null } : {}),
+        },
+      });
+
+      await audit(tx, {
+        actorId: admin.id,
+        action: "package.delivery_updated",
+        entity: "Package",
+        entityId: pkg.id,
+        before: { deliveryMethod: pkg.deliveryMethod, deliveryStatus: pkg.deliveryStatus },
+        after: { deliveryMethod: d.method, deliveryStatus: nextStatus, agency: d.agency ?? null },
+      });
+
+      return { pkg, nextMethod: d.method, nextStatus };
+    });
+
+    revalidatePackageViews([result.pkg.orderId], result.pkg.clientId);
+
+    if (
+      result.nextMethod &&
+      (result.nextStatus === "CONFIRMED" || result.nextStatus === "COMPLETED") &&
+      result.pkg.client.email &&
+      isEmailConfigured()
+    ) {
+      const settings = await getSettings();
+      await sendPackageDeliveryEmail({
+        to: result.pkg.client.email,
+        clientName: result.pkg.client.name,
+        businessName: settings.businessName,
+        trackingCode: result.pkg.trackingCode,
+        last4: lastFourTracking(result.pkg.trackingCode),
+        methodLabel: DELIVERY_METHOD_LABEL[result.nextMethod],
+        statusLabel: DELIVERY_STATUS_LABEL[result.nextStatus],
+        agency: d.agency ?? null,
+        address: d.address ?? null,
+        notes: d.notes ?? null,
+      });
+    }
+
+    return { trackingCode: result.pkg.trackingCode, deliveryStatus: result.nextStatus };
   });
 }

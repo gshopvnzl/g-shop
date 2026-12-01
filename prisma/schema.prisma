@@ -470,6 +470,14 @@ model Package {
   paymentSubmittedAt DateTime? // fecha en que el cliente subió comprobante
   paidAt             DateTime? // fecha en que Admin confirmó el pago
 
+  // Opción de retiro / entrega elegida por el cliente o gestionada por Admin
+  deliveryMethod      String?   // "PICKUP" (almacén) | "DELIVERY" (delivery destino) | "NATIONAL_SHIPPING" (envío nacional)
+  deliveryStatus      String?   // "REQUESTED" (pendiente) | "CONFIRMED" (programado) | "COMPLETED" (entregado/despachado)
+  deliveryAgency      String?   // agencia nacional (MRW, Zoom, Tealca, Domesa…) o zona de delivery
+  deliveryAddress     String?   @db.Text // dirección exacta de delivery o sucursal/agencia
+  deliveryNotes       String?   @db.Text // horario, quién retira o guía nacional
+  deliveryRequestedAt DateTime? // fecha en que el cliente registró su preferencia
+
   shipmentType ShipmentType
   status       PackageStatus @default(RECEIVED_AT_WAREHOUSE)
 

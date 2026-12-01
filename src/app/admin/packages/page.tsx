@@ -14,6 +14,7 @@ import { PackageTable } from "@/components/bodega/package-table";
 import {
   listActiveLots,
   listPackageRowsPage,
+  parseDeliveryFilter,
   parseOrigin,
   parsePaymentStatus,
   parseShipment,
@@ -21,7 +22,7 @@ import {
 } from "@/services/package-list.service";
 import { getSettings } from "@/services/settings.service";
 import { getActiveOrigins } from "@/services/origins.service";
-import { PACKAGE_PAYMENT_LABEL, PACKAGE_STATUS_LABEL, SHIPMENT_LABEL } from "@/lib/constants";
+import { DELIVERY_METHOD_LABEL, PACKAGE_PAYMENT_LABEL, PACKAGE_STATUS_LABEL, SHIPMENT_LABEL } from "@/lib/constants";
 import { PACKAGE_STATUSES } from "@/lib/package-flow";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ const QUICK_STATUS: { status: PackageStatus; label: string; icon: React.Componen
 ];
 
 export default async function AdminPackagesPage(props: {
-  searchParams: Promise<{ status?: string; type?: string; origin?: string; lot?: string; paymentStatus?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; type?: string; origin?: string; lot?: string; paymentStatus?: string; delivery?: string; q?: string; page?: string }>;
 }) {
   const admin = await requireAdminPage();
   const sp = await props.searchParams;
@@ -43,12 +44,13 @@ export default async function AdminPackagesPage(props: {
   const shipmentType = parseShipment(sp.type);
   const origin = parseOrigin(sp.origin);
   const paymentStatus = parsePaymentStatus(sp.paymentStatus);
+  const delivery = parseDeliveryFilter(sp.delivery);
   const lot = sp.lot?.trim() || undefined;
   const page = parsePage(sp.page);
-  const hasFilters = !!(status || shipmentType || origin || paymentStatus || lot || sp.q?.trim());
+  const hasFilters = !!(status || shipmentType || origin || paymentStatus || delivery || lot || sp.q?.trim());
 
   const [{ rows, total }, settings, grouped, origins, activeLots] = await Promise.all([
-    listPackageRowsPage({ status, shipmentType, origin, lot, paymentStatus, q: sp.q, page, pageSize: PAGE_SIZE }),
+    listPackageRowsPage({ status, shipmentType, origin, lot, paymentStatus, delivery, q: sp.q, page, pageSize: PAGE_SIZE }),
     getSettings(),
     prisma.package.groupBy({ by: ["status"], _count: { _all: true } }),
     getActiveOrigins(),
@@ -165,6 +167,11 @@ export default async function AdminPackagesPage(props: {
           <option value="">Todos los cobros</option>
           {Object.entries(PACKAGE_PAYMENT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
+        <Select name="delivery" defaultValue={delivery ?? ""} className="h-10 w-full rounded-xl sm:w-auto sm:min-w-[12rem]" aria-label="Filtrar por retiro o entrega">
+          <option value="">Todas las entregas</option>
+          <option value="REQUESTED">Por coordinar (pendientes)</option>
+          {Object.entries(DELIVERY_METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
         <Select name="type" defaultValue={shipmentType ?? ""} className="h-10 w-full rounded-xl sm:w-auto sm:min-w-[10.5rem]" aria-label="Filtrar por tipo de envío">
           <option value="">Todos los envíos</option>
           {Object.entries(SHIPMENT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -198,7 +205,7 @@ export default async function AdminPackagesPage(props: {
         basePath="/admin/packages"
         page={page}
         total={total}
-        params={{ status: sp.status, type: sp.type, origin: sp.origin, lot: sp.lot, paymentStatus: sp.paymentStatus, q: sp.q }}
+        params={{ status: sp.status, type: sp.type, origin: sp.origin, lot: sp.lot, paymentStatus: sp.paymentStatus, delivery: sp.delivery, q: sp.q }}
       />
     </>
   );

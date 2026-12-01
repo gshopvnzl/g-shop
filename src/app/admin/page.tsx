@@ -9,6 +9,7 @@ import {
   Plus,
   Receipt,
   ShoppingBag,
+  Truck,
   UserPlus,
   Wallet,
 } from "lucide-react";
@@ -19,10 +20,10 @@ import { Badge } from "@/components/ui/badge";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/orders/status-badge";
-import { updatePackagePaymentStatus } from "@/actions/warehouse";
+import { managePackageDelivery, updatePackagePaymentStatus } from "@/actions/warehouse";
 import { getDashboardData, type MoneyByCurrency } from "@/services/dashboard.service";
 import { lastFourTracking } from "@/lib/package-labels";
-import { SHIPMENT_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from "@/lib/constants";
+import { DELIVERY_METHOD_LABEL, DELIVERY_METHOD_STYLE, SHIPMENT_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from "@/lib/constants";
 import { cn, formatDate, formatMoney } from "@/lib/utils";
 
 export const metadata = { title: "Resumen" };
@@ -229,9 +230,70 @@ export default async function DashboardPage() {
               label="pre-alerta(s) por recibir"
               icon={PackageCheck}
             />
+            <AttentionItem
+              href="/admin/packages?delivery=REQUESTED"
+              count={d.deliveryRequestsCount}
+              label="solicitud(es) de retiro / entrega"
+              icon={Truck}
+            />
           </CardContent>
         </Card>
       </div>
+
+      {d.recentDeliveryRequests.length > 0 ? (
+        <Card data-tour="dash-delivery-requests" className="mt-6 border-indigo-300/80 bg-indigo-50/30 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
+                <Truck className="h-4 w-4" />
+              </span>
+              Solicitudes de retiro / delivery / envío nacional ({d.deliveryRequestsCount})
+            </CardTitle>
+            <Link href="/admin/packages?delivery=REQUESTED" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-strong hover:underline">
+              Gestionar en Paquetes <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-indigo-200/70">
+              {d.recentDeliveryRequests.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/admin/clients/${r.clientId}`} className="font-semibold hover:text-brand-strong hover:underline">
+                        {r.clientName}
+                      </Link>
+                      <span className="font-mono text-xs text-muted-foreground">{r.clientCode}</span>
+                      <Badge className={DELIVERY_METHOD_STYLE[r.deliveryMethod]}>
+                        {DELIVERY_METHOD_LABEL[r.deliveryMethod]}
+                        {r.deliveryAgency ? ` · ${r.deliveryAgency}` : ""}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Guía <span className="font-mono font-semibold text-foreground">{r.trackingCode}</span> (…{lastFourTracking(r.trackingCode)})
+                      {r.deliveryAddress ? <> · {r.deliveryAddress}</> : null}
+                      {r.deliveryNotes ? <> · Nota: {r.deliveryNotes}</> : null}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionButton
+                      action={managePackageDelivery.bind(null, {
+                        packageId: r.id,
+                        method: r.deliveryMethod,
+                        status: "CONFIRMED",
+                        agency: r.deliveryAgency,
+                        address: r.deliveryAddress,
+                        notes: r.deliveryNotes,
+                      })}
+                    >
+                      Confirmar entrega
+                    </ActionButton>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {d.recentPackageProofs.length > 0 ? (
         <Card data-tour="dash-pkg-proofs" className="mt-6 border-amber-300/80 bg-amber-50/30 shadow-sm">
