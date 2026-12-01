@@ -8,6 +8,7 @@ import {
   computeVolumeFromCm,
   currencySign,
   defaultUnitForOrigin,
+  getClientPreferentialRate,
   normalizeRateCurrency,
   normalizeRateUnit,
   unitShortLabel,
@@ -16,6 +17,7 @@ import {
 export function PackageRateCalculator({
   originCode,
   origins,
+  clientPreferentialRates = null,
   defaultWeightKg = "",
   defaultVolumeAmount = "",
   defaultLengthCm = "",
@@ -26,6 +28,7 @@ export function PackageRateCalculator({
 }: {
   originCode: string;
   origins: OriginOption[];
+  clientPreferentialRates?: Record<string, string> | null;
   defaultWeightKg?: string | null;
   defaultVolumeAmount?: string | null;
   defaultLengthCm?: string | null;
@@ -36,9 +39,11 @@ export function PackageRateCalculator({
 }) {
   const cfg = origins.find((o) => o.code.toUpperCase() === originCode.toUpperCase());
   const officialRate = cfg?.ratePerKg ?? null;
+  const clientVipRate = getClientPreferentialRate(clientPreferentialRates, originCode);
+  const baseRate = clientVipRate ?? officialRate;
 
   const hasInitialPreferential = Boolean(
-    defaultRatePerKg && (!officialRate || Number(defaultRatePerKg) !== Number(officialRate)),
+    defaultRatePerKg && (!baseRate || Number(defaultRatePerKg) !== Number(baseRate)),
   );
 
   const [weightKg, setWeightKg] = useState<string>(defaultWeightKg ?? "");
@@ -49,7 +54,7 @@ export function PackageRateCalculator({
 
   const [isPreferential, setIsPreferential] = useState<boolean>(hasInitialPreferential);
   const [customRate, setCustomRate] = useState<string>(
-    hasInitialPreferential ? (defaultRatePerKg ?? "") : (officialRate ?? ""),
+    hasInitialPreferential ? (defaultRatePerKg ?? "") : (baseRate ?? ""),
   );
 
   const originLabel = cfg?.label ?? originCode;
@@ -59,7 +64,9 @@ export function PackageRateCalculator({
 
   const sign = currencySign(rateCurrency);
   const uLabel = unitShortLabel(rateUnit);
-  const activeRate = isPreferential ? customRate : officialRate;
+  const activeRate = isPreferential ? customRate : baseRate;
+  const usingClientVip = !isPreferential && Boolean(clientVipRate);
+  const isAnyPreferential = isPreferential || usingClientVip;
 
   const autoVolume =
     rateUnit !== "KG" ? computeVolumeFromCm(lengthCm, widthCm, heightCm, rateUnit) : null;
@@ -109,7 +116,12 @@ export function PackageRateCalculator({
         <div className="flex flex-wrap items-center gap-2">
           {!isPreferential ? (
             <>
-              {oneUnitPreview ? (
+              {usingClientVip && oneUnitPreview ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-100/90 px-2.5 py-1 font-mono text-xs font-bold text-amber-950 shadow-sm">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-700" />
+                  Cliente VIP: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
+                </span>
+              ) : oneUnitPreview ? (
                 <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-900">
                   Tarifa oficial: {sign}{oneUnitPreview.ratePerUnit} / {uLabel}
                 </span>
@@ -121,20 +133,20 @@ export function PackageRateCalculator({
               <button
                 type="button"
                 onClick={() => {
-                  setCustomRate(officialRate ?? "");
+                  setCustomRate(baseRate ?? "");
                   setIsPreferential(true);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-brand/50 bg-card px-2.5 py-1 text-xs font-semibold text-brand-strong shadow-sm transition hover:bg-accent"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                Tarifa preferencial
+                {usingClientVip ? "Otra tarifa manual" : "Tarifa preferencial"}
               </button>
             </>
           ) : (
             <>
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
                 <Sparkles className="h-3.5 w-3.5" />
-                Tarifa preferencial activa
+                Tarifa preferencial manual
               </span>
               <button
                 type="button"
@@ -145,7 +157,9 @@ export function PackageRateCalculator({
                 className="inline-flex items-center gap-1 rounded-lg border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
               >
                 <RotateCcw className="h-3 w-3" />
-                Usar tarifa oficial{officialRate ? ` (${sign}${Number(officialRate).toFixed(2)}/${uLabel})` : ""}
+                {clientVipRate
+                  ? `Volver a tarifa VIP (${sign}${Number(clientVipRate).toFixed(2)}/${uLabel})`
+                  : `Usar tarifa oficial${officialRate ? ` (${sign}${Number(officialRate).toFixed(2)}/${uLabel})` : ""}`}
               </button>
             </>
           )}
@@ -258,9 +272,9 @@ export function PackageRateCalculator({
           <div className="font-mono text-xs sm:text-sm">
             <strong>{quote.quantity} {quote.unitLabel}</strong> ×{" "}
             <strong>{sign}{quote.ratePerUnit}/{quote.unitLabel}</strong>
-            {isPreferential ? (
+            {isAnyPreferential ? (
               <span className="ml-1.5 rounded bg-amber-200/80 px-1.5 py-0.5 font-sans text-[10px] font-bold uppercase text-amber-950">
-                Preferencial
+                {usingClientVip ? "Cliente VIP" : "Preferencial"}
               </span>
             ) : null}
             <span> =</span>
@@ -275,8 +289,8 @@ export function PackageRateCalculator({
       ) : oneUnitPreview ? (
         <p className="text-xs text-muted-foreground">
           {rateUnit === "KG"
-            ? `Ingresa el peso en kg para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${isPreferential ? " (tarifa preferencial)" : ""}.`
-            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/${uLabel}${isPreferential ? " (tarifa preferencial)" : ""}.`}
+            ? `Ingresa el peso en kg para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/kg${usingClientVip ? " (tarifa VIP del cliente aplicada)" : isPreferential ? " (tarifa preferencial)" : ""}.`
+            : `Ingresa ${rateUnit === "CBM" ? "el CBM" : "los pies cúbicos (ft³)"} o las medidas en cm para calcular automáticamente el total a ${sign}${oneUnitPreview.ratePerUnit}/${uLabel}${usingClientVip ? " (tarifa VIP del cliente aplicada)" : isPreferential ? " (tarifa preferencial)" : ""}.`}
         </p>
       ) : null}
     </div>

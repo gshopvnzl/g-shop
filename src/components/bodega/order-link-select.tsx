@@ -10,7 +10,17 @@ import type { OrderStatus } from "@prisma/client";
  * «Vincular a una orden (opcional)». Aparece cuando se conoce al cliente: por `clientId` (ficha de bodega y edición)
  * o por `clientCode` (panel admin, en cuanto se escribe un código válido). Muestra el #Orden, su estado y un resumen de productos.
  */
-export function OrderLinkSelect({ clientId, clientCode, defaultOrderId }: { clientId?: string; clientCode?: string; defaultOrderId?: string | null }) {
+export function OrderLinkSelect({
+  clientId,
+  clientCode,
+  defaultOrderId,
+  onClientResolved,
+}: {
+  clientId?: string;
+  clientCode?: string;
+  defaultOrderId?: string | null;
+  onClientResolved?: (info: { clientLabel: string | null; preferentialRates: Record<string, string> }) => void;
+}) {
   const [orders, setOrders] = useState<ClientOrderOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [clientLabel, setClientLabel] = useState<string | null>(null);
@@ -24,6 +34,7 @@ export function OrderLinkSelect({ clientId, clientCode, defaultOrderId }: { clie
     if (!enabled) {
       setOrders([]);
       setClientLabel(null);
+      onClientResolved?.({ clientLabel: null, preferentialRates: {} });
       return;
     }
     let cancelled = false;
@@ -39,6 +50,7 @@ export function OrderLinkSelect({ clientId, clientCode, defaultOrderId }: { clie
       setError(null);
       setOrders(res.orders);
       setClientLabel(res.clientLabel);
+      onClientResolved?.({ clientLabel: res.clientLabel, preferentialRates: res.preferentialRates ?? {} });
       // Si el cliente cambió y la orden elegida ya no le corresponde, se limpia
       setValue((v) => (v && !res.orders.some((o) => o.id === v) && v !== defaultOrderId ? "" : v));
     }, 350);

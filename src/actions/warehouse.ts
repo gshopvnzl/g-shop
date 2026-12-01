@@ -11,7 +11,7 @@ import { nationalIdCandidates } from "@/lib/national-id";
 import { WAREHOUSE_ROLES } from "@/lib/roles";
 import { formToObject } from "@/lib/validators";
 import { packageEditSchema, packageSchema } from "@/lib/package-schema";
-import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, resolvePackageQuote } from "@/lib/package-pricing";
+import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, parsePreferentialRates, resolvePackageQuote } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
 import { isEmailConfigured, sendPackageDeliveryEmail, sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
@@ -148,17 +148,33 @@ export async function getClientOrderOptions(input: { clientId?: string; clientCo
   const parsed = z
     .object({ clientId: z.string().min(1).optional(), clientCode: z.string().trim().min(2).max(20).optional(), includeOrderId: z.string().min(1).optional() })
     .safeParse(input);
-  if (!parsed.success || (!parsed.data.clientId && !parsed.data.clientCode)) return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[] };
+  if (!parsed.success || (!parsed.data.clientId && !parsed.data.clientCode)) {
+    return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[], preferentialRates: {} as Record<string, string> };
+  }
 
   const prefix = (await getSettings()).clientCodePrefix;
-  const client = await prisma.user.findFirst({
-    where: {
-      role: "CLIENT", deletedAt: null, isActive: true,
-      ...(parsed.data.clientId ? { id: parsed.data.clientId } : { profile: clientProfileCodeMatch(parsed.data.clientCode ?? "", prefix) }),
-    },
-    select: { id: true, name: true },
-  });
-  if (!client) return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[] };
+  const clientWhere = {
+    role: "CLIENT" as const,
+    deletedAt: null,
+    isActive: true,
+    ...(parsed.data.clientId ? { id: parsed.data.clientId } : { profile: clientProfileCodeMatch(parsed.data.clientCode ?? "", prefix) }),
+  };
+
+  let client: { id: string; name: string; profile?: { preferentialRates?: unknown } | null } | null = null;
+  try {
+    client = await prisma.user.findFirst({
+      where: clientWhere,
+      select: { id: true, name: true, profile: { select: { preferentialRates: true } } },
+    });
+  } catch {
+    client = await prisma.user.findFirst({
+      where: clientWhere,
+      select: { id: true, name: true },
+    });
+  }
+  if (!client) {
+    return { ok: true as const, clientLabel: null, orders: [] as ClientOrderOption[], preferentialRates: {} as Record<string, string> };
+  }
 
   const orders = await prisma.order.findMany({
     where: { clientId: client.id, OR: [{ status: { in: [...LINKABLE_ORDER_STATUSES] } }, ...(parsed.data.includeOrderId ? [{ id: parsed.data.includeOrderId }] : [])] },
@@ -170,6 +186,7 @@ export async function getClientOrderOptions(input: { clientId?: string; clientCo
   return {
     ok: true as const,
     clientLabel: client.name,
+    preferentialRates: parsePreferentialRates(client.profile?.preferentialRates),
     orders: orders.map((o) => ({ id: o.id, number: o.number, status: o.status, summary: summarizeItems(o.items) })) as ClientOrderOption[],
   };
 }

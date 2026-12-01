@@ -29,6 +29,7 @@ export function PackageForm({
   const [initial, setInitial] = useState<string>("RECEIVED_AT_WAREHOUSE");
   const [origin, setOrigin] = useState<PackageOrigin>(defaultOrigin);
   const [code, setCode] = useState("");
+  const [clientPrefRates, setClientPrefRates] = useState<Record<string, string>>({});
   const [resetKey, setResetKey] = useState(0); // reinicia el selector de orden tras cada registro
   const first = useRef<HTMLInputElement>(null);
 
@@ -41,6 +42,7 @@ export function PackageForm({
       onSuccess={(res) => {
         setLast(`${res.trackingCode} → ${res.clientLabel}${res.claimed ? " (estaba por recibir: se completó)" : ""}`);
         setCode("");
+        if (byCode) setClientPrefRates({});
         setResetKey((k) => k + 1);
         setOrigin(defaultOrigin);
         setInitial("RECEIVED_AT_WAREHOUSE");
@@ -59,7 +61,12 @@ export function PackageForm({
         </Field>
 
         <div className="sm:col-span-2">
-          <OrderLinkSelect key={resetKey} clientId={clientId} clientCode={byCode ? code : undefined} />
+          <OrderLinkSelect
+            key={resetKey}
+            clientId={clientId}
+            clientCode={byCode ? code : undefined}
+            onClientResolved={({ preferentialRates }) => setClientPrefRates(preferentialRates)}
+          />
         </div>
 
         <Field label="Nombre o contenido"><Input name="description" placeholder="Ej: Zapatillas Nike" /></Field>
@@ -86,7 +93,7 @@ export function PackageForm({
           </Select>
         </Field>
 
-        <PackageRateCalculator key={`rate-${resetKey}`} originCode={origin} origins={origins} />
+        <PackageRateCalculator key={`rate-${resetKey}`} originCode={origin} origins={origins} clientPreferentialRates={clientPrefRates} />
         <Field label="Llegada estimada (opcional)" className="sm:col-span-2"><Input name="estimatedArrivalDate" type="date" /></Field>
         <PackagePhotoField key={`photo-${resetKey}`} />
         <Field label="Observaciones de bodega (internas)" className="sm:col-span-2"><Textarea name="notes" className="min-h-[72px]" /></Field>
