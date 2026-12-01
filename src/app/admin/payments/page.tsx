@@ -132,7 +132,7 @@ export default async function PaymentsPage(props: {
               paymentProofNote: true,
               paymentSubmittedAt: true,
               paidAt: true,
-              client: { select: { id: true, name: true, profile: { select: { clientCode: true } } } },
+              client: { select: { id: true, name: true, profile: { select: { clientCode: true, preferentialRates: true } } } },
             },
           })
         : Promise.resolve([]),
@@ -158,6 +158,7 @@ export default async function PaymentsPage(props: {
           rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
         },
         allOrigins,
+        p.client.profile?.preferentialRates,
       );
       return {
         id: p.id,

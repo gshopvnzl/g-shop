@@ -154,3 +154,54 @@ export async function resetClientPassword(clientId: string, formData: FormData) 
     revalidatePath(`/admin/clients/${target.id}`);
   });
 }
+
+/** Asigna o limpia tarifas preferenciales permanentes por bodega para un cliente (solo ADMIN). */
+export async function saveClientPreferentialRates(clientId: string, rawRates: Record<string, string>) {
+  return safe(async () => {
+    const admin = await requireAdmin();
+    const cleaned: Record<string, string> = {};
+
+    for (const [rawCode, rawVal] of Object.entries(rawRates ?? {})) {
+      const code = rawCode.trim().toUpperCase();
+      if (!/^[A-Z0-9_]{2,24}$/.test(code)) continue;
+      const str = String(rawVal ?? "").trim().replace(",", ".");
+      if (!str) continue;
+      const num = Number(str);
+      if (!Number.isFinite(num) || num <= 0 || num > 1_000_000) {
+        throw new AppError("VALIDATION", `La tarifa preferencial para ${code} debe ser un número mayor a 0.`);
+      }
+      cleaned[code] = num.toFixed(2);
+    }
+
+    const target = await prisma.user.findFirst({
+      where: { id: clientId, role: "CLIENT", deletedAt: null },
+      select: { id: true, profile: { select: { id: true } } },
+    });
+    if (!target || !target.profile) throw new AppError("NOT_FOUND", "Cliente no encontrado.");
+
+    const valueToSave = Object.keys(cleaned).length > 0 ? cleaned : Prisma.DbNull;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.clientProfile.update({
+        where: { id: target.profile!.id },
+        data: { preferentialRates: valueToSave },
+      });
+      await audit(tx, {
+        actorId: admin.id,
+        action: "client.preferential_rates_updated",
+        entity: "ClientProfile",
+        entityId: target.profile!.id,
+        after: { clientId: target.id, preferentialRates: cleaned },
+      });
+    });
+
+    revalidatePath("/admin/clients");
+    revalidatePath(`/admin/clients/${target.id}`);
+    revalidatePath("/admin/packages");
+    revalidatePath("/admin/payments");
+    revalidatePath("/portal");
+    revalidatePath("/portal/paquetes/[packageId]", "page");
+    revalidatePath("/bodega/paquetes");
+    return { preferentialRates: cleaned };
+  });
+}

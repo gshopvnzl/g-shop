@@ -169,9 +169,10 @@ model ClientProfile {
   country          String?
   postalCode       String?
   deliveryNotes    String?  @db.Text
-  stylePreferences String?  @db.Text
-  sizes            Json?
-  internalNotes    String?  @db.Text
+  stylePreferences  String?  @db.Text
+  sizes             Json?
+  preferentialRates Json?    // Tarifas preferenciales por bodega: { "COLOMBIA": "12.50", "USA": "14.00" }
+  internalNotes     String?  @db.Text
 
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt

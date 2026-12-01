@@ -104,6 +104,7 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
     deliveryAddress?: string | null;
     deliveryNotes?: string | null;
     deliveryRequestedAt?: Date | null;
+    client: { name: string; phone: string | null; profile: { clientCode: string; clientNumber: number; preferentialRates?: unknown } | null };
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -116,6 +117,7 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
       skip: opts.skip,
       select: {
         ...baseSelect,
+        client: { select: { name: true, phone: true, profile: { select: { clientCode: true, clientNumber: true, preferentialRates: true } } } },
         volumeAmount: true,
         rateUnit: true,
         rateCurrency: true,
@@ -184,6 +186,7 @@ export async function listPackageRows(opts: PackageListOpts): Promise<PackageRow
         rateExchangeToUsd: rateExStr,
       },
       origins,
+      p.client.profile?.preferentialRates,
     );
 
     return {

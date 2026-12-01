@@ -761,7 +761,7 @@ async function notifyPackagesStatusEmails(
           rateCurrency: true,
           ratePerKg: true,
           rateExchangeToUsd: true,
-          client: { select: { name: true, email: true } },
+          client: { select: { name: true, email: true, profile: { select: { preferentialRates: true } } } },
         },
       }),
     ]);
@@ -795,6 +795,7 @@ async function notifyPackagesStatusEmails(
             rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
           },
           origins,
+          p.client.profile?.preferentialRates,
         );
         return sendPackageStatusEmail({
           to: p.client.email,

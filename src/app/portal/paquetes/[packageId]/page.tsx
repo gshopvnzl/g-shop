@@ -22,7 +22,13 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
   const [settings, allOrigins, meProfile] = await Promise.all([
     getSettings(),
     getAllOrigins(),
-    prisma.clientProfile.findUnique({ where: { userId: me.id }, select: { clientCode: true } }),
+    prisma.clientProfile
+      .findUnique({ where: { userId: me.id }, select: { clientCode: true, preferentialRates: true } })
+      .catch(() =>
+        prisma.clientProfile.findUnique({ where: { userId: me.id }, select: { clientCode: true } }).then((r) =>
+          r ? { ...r, preferentialRates: null } : null,
+        ),
+      ),
   ]);
 
   const baseSelect = {
@@ -92,6 +98,7 @@ export default async function PortalPackagePage(props: { params: Promise<{ packa
       rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
     },
     allOrigins,
+    meProfile?.preferentialRates,
   );
 
   return (

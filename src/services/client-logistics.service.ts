@@ -124,6 +124,7 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
     deliveryAddress?: string | null;
     deliveryNotes?: string | null;
     deliveryRequestedAt?: Date | null;
+    client: { name: string; phone: string | null; profile: { clientCode: string; clientNumber: number; preferentialRates?: unknown } | null };
     pieces?: { id: string; trackingCode: string; description: string | null; images: { id: string; url: string; fileKey: string }[] }[];
   };
 
@@ -135,6 +136,7 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
       take: 300,
       select: {
         ...baseSelect,
+        client: { select: { name: true, phone: true, profile: { select: { clientCode: true, clientNumber: true, preferentialRates: true } } } },
         volumeAmount: true,
         rateUnit: true,
         rateCurrency: true,
@@ -226,6 +228,7 @@ export async function getClientLogisticsOverview(clientId: string): Promise<Clie
         rateExchangeToUsd: rateExStr,
       },
       origins,
+      p.client.profile?.preferentialRates,
     );
 
     if (p.status === "PRE_ALERT") preAlertCount++;

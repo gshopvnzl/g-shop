@@ -7,11 +7,13 @@ import { ActionButton } from "@/components/action-button";
 import { ClientFields } from "@/components/client-fields";
 import { ClientLogisticsPanel } from "@/components/clients/client-logistics-panel";
 import { ClientPasswordCard } from "@/components/clients/client-password-dialog";
+import { ClientPreferentialRatesCard } from "@/components/clients/client-preferential-rates-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/orders/status-badge";
 import { archiveClient, updateClient } from "@/actions/clients";
+import { parsePreferentialRates } from "@/lib/package-pricing";
 import { getClientLogisticsOverview } from "@/services/client-logistics.service";
 import { getActiveOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
@@ -19,17 +21,70 @@ import { formatDate, formatMoney } from "@/lib/utils";
 
 export default async function ClientDetailPage(props: { params: Promise<{ clientId: string }> }) {
   const { clientId } = await props.params;
-  const [client, logistics, settings, activeOrigins] = await Promise.all([
-    prisma.user.findFirst({
-      where: { id: clientId, role: "CLIENT", deletedAt: null },
-      include: {
-        profile: true,
-        clientOrders: {
-          orderBy: { createdAt: "desc" },
-          select: { id: true, number: true, status: true, total: true, balanceDue: true, currency: true, createdAt: true },
+  const baseProfileSelect = {
+    id: true,
+    clientNumber: true,
+    clientCode: true,
+    nationalId: true,
+    whatsapp: true,
+    instagram: true,
+    addressLine1: true,
+    addressLine2: true,
+    city: true,
+    state: true,
+    country: true,
+    postalCode: true,
+    deliveryNotes: true,
+    stylePreferences: true,
+    sizes: true,
+    internalNotes: true,
+  } as const;
+
+  const clientQuery = async () => {
+    try {
+      return await prisma.user.findFirst({
+        where: { id: clientId, role: "CLIENT", deletedAt: null },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          name: true,
+          email: true,
+          phone: true,
+          passwordHash: true,
+          createdAt: true,
+          profile: { select: { ...baseProfileSelect, preferentialRates: true } },
+          clientOrders: {
+            orderBy: { createdAt: "desc" },
+            select: { id: true, number: true, status: true, total: true, balanceDue: true, currency: true, createdAt: true },
+          },
         },
-      },
-    }),
+      });
+    } catch {
+      const row = await prisma.user.findFirst({
+        where: { id: clientId, role: "CLIENT", deletedAt: null },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          name: true,
+          email: true,
+          phone: true,
+          passwordHash: true,
+          createdAt: true,
+          profile: { select: baseProfileSelect },
+          clientOrders: {
+            orderBy: { createdAt: "desc" },
+            select: { id: true, number: true, status: true, total: true, balanceDue: true, currency: true, createdAt: true },
+          },
+        },
+      });
+      return row ? { ...row, profile: row.profile ? { ...row.profile, preferentialRates: null } : null } : null;
+    }
+  };
+
+  const [client, logistics, settings, activeOrigins] = await Promise.all([
+    clientQuery(),
     getClientLogisticsOverview(clientId),
     getSettings(),
     getActiveOrigins(),
@@ -38,6 +93,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
 
   const clientCode = client.profile?.clientCode ?? "—";
   const clientPhone = client.profile?.whatsapp ?? client.phone ?? null;
+  const preferentialRates = parsePreferentialRates(client.profile?.preferentialRates);
 
   return (
     <div className="space-y-8">
@@ -81,6 +137,12 @@ export default async function ClientDetailPage(props: { params: Promise<{ client
         </Card>
 
         <div className="space-y-6">
+          <ClientPreferentialRatesCard
+            clientId={client.id}
+            origins={activeOrigins}
+            initialRates={preferentialRates}
+          />
+
           <ClientPasswordCard
             clientId={client.id}
             email={client.email}

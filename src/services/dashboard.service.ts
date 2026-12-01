@@ -98,7 +98,7 @@ export async function getDashboardData() {
           paymentProofUrl: true,
           paymentProofNote: true,
           paymentSubmittedAt: true,
-          client: { select: { id: true, name: true, profile: { select: { clientCode: true } } } },
+          client: { select: { id: true, name: true, profile: { select: { clientCode: true, preferentialRates: true } } } },
         },
       }),
     ]);
@@ -118,6 +118,7 @@ export async function getDashboardData() {
           rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
         },
         allOrigins,
+        p.client.profile?.preferentialRates,
       );
       return {
         id: p.id,

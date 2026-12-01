@@ -177,10 +177,33 @@ export function computePackageQuote(input: {
   };
 }
 
+/** Normaliza el mapa JSON de tarifas preferenciales por bodega del cliente (ej. { COLOMBIA: "12.50" }). */
+export function parsePreferentialRates(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const code = k.trim().toUpperCase();
+    if (!/^[A-Z0-9_]{2,24}$/.test(code)) continue;
+    const dec = parsePosDecimal(v);
+    if (dec) out[code] = dec.toFixed(2);
+  }
+  return out;
+}
+
+export function getClientPreferentialRate(
+  rates: Record<string, string> | unknown | null | undefined,
+  originCode?: string | null,
+): string | null {
+  if (!originCode) return null;
+  const map = parsePreferentialRates(rates);
+  return map[originCode.trim().toUpperCase()] ?? null;
+}
+
 /**
- * Resuelve la cotización de un paquete:
- * - Si el paquete tiene una tarifa preferencial manual guardada (`pkg.ratePerKg`), usa esa tarifa preferencial.
- * - Si no (`pkg.ratePerKg` es null), aplica la tarifa general vigente configurada en Ajustes para esa bodega.
+ * Resuelve la cotización de un paquete con prioridad:
+ * 1. Tarifa preferencial manual del paquete (`pkg.ratePerKg`)
+ * 2. Tarifa preferencial permanente del cliente para esa bodega (`clientPreferentialRates[origin]`)
+ * 3. Tarifa general vigente configurada en Ajustes para esa bodega (`originCfg.ratePerKg`)
  */
 export function resolvePackageQuote(
   pkg: {
@@ -196,9 +219,12 @@ export function resolvePackageQuote(
     rateExchangeToUsd?: unknown;
   },
   origins?: Pick<OriginOption, "code" | "rateUnit" | "rateCurrency" | "ratePerKg" | "usdExchangeRate">[],
+  clientPreferentialRates?: Record<string, string> | unknown | null,
 ): PackageQuote | null {
   const originCfg = origins?.find((o) => o.code.toUpperCase() === (pkg.origin ?? "").toUpperCase());
-  const customRate = parsePosDecimal(pkg.ratePerKg);
+  const customPkgRate = parsePosDecimal(pkg.ratePerKg);
+  const clientPrefStr = getClientPreferentialRate(clientPreferentialRates, pkg.origin);
+  const clientPrefRate = parsePosDecimal(clientPrefStr);
   const officialRate = parsePosDecimal(originCfg?.ratePerKg);
 
   const rateUnit = originCfg?.rateUnit ?? pkg.rateUnit ?? defaultUnitForOrigin(pkg.origin);
@@ -208,8 +234,9 @@ export function resolvePackageQuote(
     ? originCfg?.usdExchangeRate
     : pkg.rateExchangeToUsd;
 
-  const isPreferential = Boolean(customRate && (!officialRate || !customRate.eq(officialRate)));
-  const effectiveRate = customRate ? pkg.ratePerKg : originCfg?.ratePerKg;
+  const chosenCustom = customPkgRate ?? clientPrefRate;
+  const isPreferential = Boolean(chosenCustom && (!officialRate || !chosenCustom.eq(officialRate)));
+  const effectiveRate = customPkgRate ? pkg.ratePerKg : clientPrefRate ? clientPrefStr : originCfg?.ratePerKg;
 
   return computePackageQuote({
     rateUnit,

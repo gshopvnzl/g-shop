@@ -292,6 +292,17 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
     deliveryNotes: ap.deliveryNotes ?? null,
   }));
 
+  let clientPreferentialRates: unknown = null;
+  try {
+    const prefRow = await prisma.clientProfile.findUnique({
+      where: { userId: me.id },
+      select: { preferentialRates: true },
+    });
+    clientPreferentialRates = prefRow?.preferentialRates ?? null;
+  } catch {
+    clientPreferentialRates = null;
+  }
+
   const alertItems: ActivePortalAlertItem[] = activeForQuote.map((ap) => ({
     id: ap.id,
     trackingCode: ap.trackingCode,
@@ -313,6 +324,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         rateExchangeToUsd: ap.rateExchangeToUsd?.toString(),
       },
       allOrigins,
+      clientPreferentialRates,
     ),
   }));
 
@@ -332,6 +344,7 @@ export default async function PortalHome(props: { searchParams: Promise<SP> }) {
         rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
       },
       allOrigins,
+      clientPreferentialRates,
     );
     return {
       id: p.id, trackingCode: p.trackingCode, description: p.description, store: p.store, packageCount: p.packageCount, photoUrl: p.photoUrl, pieces: p.pieces ?? [], lotNumber: p.lotNumber,

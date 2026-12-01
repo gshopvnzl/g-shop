@@ -239,6 +239,7 @@ export const TOURS: Tour[] = [
     steps: [
       { title: "Ficha completa del cliente", body: "Desde aquí gestionas todos los datos del cliente, su acceso al portal y su historial logístico completo sin salir de su perfil." },
       { target: dt("client-logistics"), title: "Resumen e historial logístico", body: "Ves cuántos paquetes tiene activos, el monto actual por cobrar en su moneda (€ para Colombia, $ para el resto), el histórico entregado, el desglose por bodega y la línea de tiempo de cada envío. También puedes aprobar pagos, imprimir etiquetas, registrar un paquete o enviarle su resumen por WhatsApp." },
+      { target: dt("client-pref-rates"), title: "Tarifa preferencial del cliente (VIP)", body: "Asigna aquí una tarifa especial permanente por bodega (Colombia, China, EE.UU.) para este cliente. Se aplicará automáticamente a todos sus paquetes sin tener que escribirla uno por uno." },
       { target: dt("client-password"), title: "Cambiar clave de acceso", body: "Si el cliente olvidó su contraseña del portal, asígnale una nueva aquí mismo (mínimo 8 caracteres) y compártesela para que vuelva a entrar." },
     ],
   }),
