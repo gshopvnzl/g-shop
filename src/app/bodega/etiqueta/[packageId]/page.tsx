@@ -72,7 +72,10 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
   const originLabel = origins.find((o) => o.code === pkg.origin)?.label ?? pkg.origin;
   const last4 = lastFourTracking(pkg.trackingCode);
   const dims = formatPackageDims(pkg.lengthCm, pkg.widthCm, pkg.heightCm);
+  const destinationCity = [p?.city, p?.state].filter(Boolean).join(", ") || p?.country || "Destino";
   const address = [p?.addressLine1, p?.addressLine2, p?.city, p?.state, p?.country].filter(Boolean).join(", ");
+  const companyPhone = settings.supportPhone || settings.whatsappNumber || "";
+  const contentTitle = [pkg.store, pkg.description].filter(Boolean).join(" · ") || pkg.trackingCode;
 
   return (
     <div className="mx-auto max-w-md space-y-4 py-4 print:m-0 print:py-0">
@@ -87,19 +90,19 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
             originLabel,
             displayCode,
             last4,
+            companyPhone,
+            destinationCity,
             clientName: pkg.client.name,
             nationalId: p?.nationalId ?? null,
-            phone: pkg.client.phone ?? null,
             address: address || null,
             trackingCode: pkg.trackingCode,
             packageCount: pkg.packageCount,
             lotNumber: pkg.lotNumber ?? null,
             weightText: pkg.weightKg ? `${pkg.weightKg.toString()} kg` : "—",
             dimsText: dims ? `${dims} cm` : "—",
-            contentText: [pkg.store, pkg.description].filter(Boolean).join(" · ") || null,
+            contentTitle,
             pieces: pkg.pieces.map((pc) => ({ trackingCode: pc.trackingCode, last4: lastFourTracking(pc.trackingCode) })),
             dateText: formatDate(pkg.receivedAt ?? pkg.createdAt),
-            supportPhone: settings.supportPhone || settings.whatsappNumber || "",
           }}
         />
       </div>
@@ -118,15 +121,20 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
           </div>
         </header>
 
-        {/* Código de cliente gigante + Últimos 4 dígitos */}
+        {/* Código de cliente gigante + Teléfono solo de la empresa + Últimos 4 dígitos */}
         <section className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border-2 border-slate-900 bg-slate-50 p-3.5">
           <div>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Código de cliente
             </span>
-            <span className="font-mono text-3xl font-black tracking-tight">
+            <span className="block font-mono text-3xl font-black leading-tight tracking-tight">
               {displayCode}
             </span>
+            {companyPhone ? (
+              <span className="mt-1 block font-mono text-xs font-semibold text-slate-700">
+                Tel. empresa: {companyPhone}
+              </span>
+            ) : null}
           </div>
           <div className="rounded-lg bg-slate-950 px-3 py-2 text-center text-white">
             <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-300">
@@ -138,27 +146,33 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
           </div>
         </section>
 
-        {/* Destinatario */}
-        <section className="space-y-1 border-b border-dashed border-slate-400 pb-3 text-sm">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Destinatario</p>
-          <p className="text-lg font-bold leading-tight">{pkg.client.name}</p>
-          {p?.nationalId || pkg.client.phone ? (
-            <p className="font-mono text-xs text-slate-700">
-              {p?.nationalId ? `CI: ${p.nationalId}` : ""}
-              {p?.nationalId && pkg.client.phone ? " · " : ""}
-              {pkg.client.phone ? `Tel: ${pkg.client.phone}` : ""}
+        {/* Ciudad de destino + Datos del cliente (sin teléfono personal del cliente) */}
+        <section className="space-y-1.5 border-b border-dashed border-slate-400 pb-3 text-sm">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Ciudad destino</p>
+            <p className="text-xl font-black uppercase leading-tight tracking-tight text-slate-950">
+              {destinationCity}
             </p>
-          ) : null}
-          {address ? <p className="text-xs text-slate-700">{address}</p> : null}
+          </div>
+          <div className="pt-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Datos del cliente</p>
+            <p className="text-sm font-bold leading-snug text-slate-900">
+              {pkg.client.name}
+              {p?.nationalId ? <span className="ml-2 font-mono text-xs font-semibold text-slate-700">· CI: {p.nationalId}</span> : null}
+            </p>
+            {address ? <p className="text-xs text-slate-700">{address}</p> : null}
+          </div>
         </section>
 
-        {/* Guía y detalles del paquete */}
-        <section className="space-y-2 text-xs">
+        {/* Contenido (título) y detalles del paquete */}
+        <section className="space-y-2.5 text-xs">
           <div>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Tracking / Guía
+              Contenido
             </span>
-            <span className="font-mono text-base font-bold break-all">{pkg.trackingCode}</span>
+            <span className="block text-base font-extrabold leading-snug text-slate-950">
+              {contentTitle}
+            </span>
           </div>
 
           <dl className="grid grid-cols-2 gap-2 rounded-lg border border-slate-300 p-2.5">
@@ -180,12 +194,6 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
             </div>
           </dl>
 
-          {pkg.store || pkg.description ? (
-            <p className="text-xs text-slate-700">
-              <strong>Contenido:</strong> {[pkg.store, pkg.description].filter(Boolean).join(" · ")}
-            </p>
-          ) : null}
-
           {pkg.pieces.length > 0 ? (
             <div className="space-y-1 border-t border-dashed border-slate-400 pt-2">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -204,7 +212,7 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
 
         <footer className="flex items-center justify-between border-t border-slate-300 pt-2 text-[10px] text-slate-500">
           <span>Fecha: {formatDate(pkg.receivedAt ?? pkg.createdAt)}</span>
-          <span className="font-mono">{settings.supportPhone || settings.whatsappNumber || ""}</span>
+          <span className="font-mono">{companyPhone}</span>
         </footer>
       </article>
     </div>

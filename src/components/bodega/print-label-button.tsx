@@ -8,19 +8,19 @@ export type LabelDownloadData = {
   originLabel: string;
   displayCode: string;
   last4: string;
+  companyPhone: string;
+  destinationCity: string;
   clientName: string;
   nationalId: string | null;
-  phone: string | null;
   address: string | null;
   trackingCode: string;
   packageCount: number;
   lotNumber: string | null;
   weightText: string;
   dimsText: string;
-  contentText: string | null;
+  contentTitle: string;
   pieces: { trackingCode: string; last4: string }[];
   dateText: string;
-  supportPhone: string;
 };
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -56,7 +56,7 @@ function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w:
 
 function downloadLabelPng(d: LabelDownloadData) {
   const W = 800;
-  const H = d.pieces.length > 0 ? 1180 + Math.min(d.pieces.length, 6) * 32 : 1120;
+  const H = d.pieces.length > 0 ? 1160 + Math.min(d.pieces.length, 6) * 30 : 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -100,9 +100,9 @@ function downloadLabelPng(d: LabelDownloadData) {
   ctx.lineTo(innerX + innerW, y);
   ctx.stroke();
 
-  // Caja gigante de Código de Cliente + Últ. 4
+  // Caja gigante de Código de Cliente + Teléfono de la empresa + Últ. 4
   y += 24;
-  const boxH = 136;
+  const boxH = d.companyPhone ? 156 : 136;
   ctx.fillStyle = "#f8fafc";
   drawRoundedRect(ctx, innerX, y, innerW, boxH, 14);
   ctx.fill();
@@ -113,16 +113,22 @@ function downloadLabelPng(d: LabelDownloadData) {
   ctx.textAlign = "left";
   ctx.fillStyle = "#64748b";
   ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("CÓDIGO DE CLIENTE", innerX + 24, y + 36);
+  ctx.fillText("CÓDIGO DE CLIENTE", innerX + 24, y + 34);
   ctx.fillStyle = "#0f172a";
-  ctx.font = "900 54px Consolas, monospace";
-  ctx.fillText(d.displayCode, innerX + 24, y + 102);
+  ctx.font = "900 52px Consolas, monospace";
+  ctx.fillText(d.displayCode, innerX + 24, y + 96);
+
+  if (d.companyPhone) {
+    ctx.fillStyle = "#334155";
+    ctx.font = "700 19px Consolas, monospace";
+    ctx.fillText(`Tel. empresa: ${d.companyPhone}`, innerX + 24, y + 132);
+  }
 
   // Insignia negra Últ. 4
   const badgeW = 164;
   const badgeH = 92;
   const badgeX = innerX + innerW - badgeW - 20;
-  const badgeY = y + 22;
+  const badgeY = y + Math.round((boxH - badgeH) / 2);
   ctx.fillStyle = "#0f172a";
   drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 12);
   ctx.fill();
@@ -134,35 +140,43 @@ function downloadLabelPng(d: LabelDownloadData) {
   ctx.font = "900 42px Consolas, monospace";
   ctx.fillText(d.last4, badgeX + badgeW / 2, badgeY + 74);
 
-  // Destinatario
+  // CIUDAD DESTINO (destacada)
   y += boxH + 34;
   ctx.textAlign = "left";
   ctx.fillStyle = "#64748b";
   ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("DESTINATARIO", innerX, y);
-  y += 38;
+  ctx.fillText("CIUDAD DESTINO", innerX, y);
+  y += 40;
   ctx.fillStyle = "#0f172a";
-  ctx.font = "800 32px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(d.clientName, innerX, y);
-
-  const idPhone = [d.nationalId ? `CI: ${d.nationalId}` : "", d.phone ? `Tel: ${d.phone}` : ""].filter(Boolean).join("  ·  ");
-  if (idPhone) {
-    y += 30;
-    ctx.fillStyle = "#334155";
-    ctx.font = "600 20px Consolas, monospace";
-    ctx.fillText(idPhone, innerX, y);
+  ctx.font = "900 36px 'Segoe UI', system-ui, sans-serif";
+  const cityLines = wrapLines(ctx, d.destinationCity.toUpperCase(), innerW).slice(0, 2);
+  for (const line of cityLines) {
+    ctx.fillText(line, innerX, y);
+    y += 38;
   }
+
+  // Datos del cliente (sin teléfono personal)
+  y += 6;
+  ctx.fillStyle = "#64748b";
+  ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText("DATOS DEL CLIENTE", innerX, y);
+  y += 30;
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 24px 'Segoe UI', system-ui, sans-serif";
+  const nameAndId = d.nationalId ? `${d.clientName}  ·  CI: ${d.nationalId}` : d.clientName;
+  ctx.fillText(nameAndId, innerX, y);
+
   if (d.address) {
-    y += 30;
+    y += 28;
     ctx.fillStyle = "#334155";
-    ctx.font = "500 20px 'Segoe UI', system-ui, sans-serif";
+    ctx.font = "500 19px 'Segoe UI', system-ui, sans-serif";
     const addrLines = wrapLines(ctx, d.address, innerW).slice(0, 3);
     for (const line of addrLines) {
       ctx.fillText(line, innerX, y);
-      y += 28;
+      y += 26;
     }
   } else {
-    y += 18;
+    y += 14;
   }
 
   // Línea punteada
@@ -177,18 +191,22 @@ function downloadLabelPng(d: LabelDownloadData) {
   ctx.stroke();
   ctx.restore();
 
-  // Tracking / Guía
+  // Contenido (título)
   y += 34;
   ctx.fillStyle = "#64748b";
   ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("TRACKING / GUÍA", innerX, y);
-  y += 36;
+  ctx.fillText("CONTENIDO", innerX, y);
+  y += 34;
   ctx.fillStyle = "#0f172a";
-  ctx.font = "800 28px Consolas, monospace";
-  ctx.fillText(d.trackingCode, innerX, y);
+  ctx.font = "800 26px 'Segoe UI', system-ui, sans-serif";
+  const contentLines = wrapLines(ctx, d.contentTitle, innerW).slice(0, 2);
+  for (const line of contentLines) {
+    ctx.fillText(line, innerX, y);
+    y += 32;
+  }
 
   // Cuadrícula Bultos / Lote / Peso / Medidas
-  y += 28;
+  y += 10;
   const gridH = 152;
   ctx.strokeStyle = "#cbd5e1";
   ctx.lineWidth = 2;
@@ -209,22 +227,10 @@ function downloadLabelPng(d: LabelDownloadData) {
   drawMetric(innerX + 20, y + 104, "PESO", d.weightText);
   drawMetric(colMid + 16, y + 104, "MEDIDAS", d.dimsText);
 
-  y += gridH + 34;
-
-  // Contenido
-  if (d.contentText) {
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "700 20px 'Segoe UI', system-ui, sans-serif";
-    const contentLines = wrapLines(ctx, `Contenido: ${d.contentText}`, innerW).slice(0, 2);
-    for (const line of contentLines) {
-      ctx.fillText(line, innerX, y);
-      y += 28;
-    }
-  }
+  y += gridH + 30;
 
   // Sub-paquetes
   if (d.pieces.length > 0) {
-    y += 10;
     ctx.fillStyle = "#64748b";
     ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText(`SUB-PAQUETES INCLUIDOS (${d.pieces.length})`, innerX, y);
@@ -252,7 +258,7 @@ function downloadLabelPng(d: LabelDownloadData) {
   ctx.fillText(`Fecha: ${d.dateText}`, innerX, footY);
   ctx.textAlign = "right";
   ctx.font = "700 17px Consolas, monospace";
-  ctx.fillText(d.supportPhone, innerX + innerW, footY);
+  ctx.fillText(d.companyPhone, innerX + innerW, footY);
 
   const link = document.createElement("a");
   const safeCode = d.displayCode.replace(/[^a-zA-Z0-9_-]/g, "");
