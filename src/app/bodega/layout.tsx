@@ -27,9 +27,11 @@ export default async function WarehouseLayout({ children }: { children: React.Re
   }
   return (
     <TourProvider areas={["warehouse"]} seen={seen} welcomeTourId="wh-search" homePath="/bodega" helpPath={user.role === "ADMIN" ? "/admin/ayuda" : undefined}>
-    <div className="relative min-h-screen bg-background">
-      <PortalAmbientBackdrop subtle />
-      <header className="relative z-10 border-b bg-card/95 backdrop-blur-sm">
+    <div className="relative min-h-screen bg-background print:min-h-0 print:bg-white">
+      <div className="print:hidden">
+        <PortalAmbientBackdrop subtle />
+      </div>
+      <header className="relative z-10 border-b bg-card/95 backdrop-blur-sm print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3">
             <div>
@@ -50,7 +52,7 @@ export default async function WarehouseLayout({ children }: { children: React.Re
           </nav>
         </div>
       </header>
-      <main className="relative z-10 mx-auto max-w-7xl p-4 pb-24 sm:p-6 sm:pb-24">{children}</main>
+      <main className="relative z-10 mx-auto max-w-7xl p-4 pb-24 sm:p-6 sm:pb-24 print:m-0 print:max-w-none print:p-0">{children}</main>
     </div>
     </TourProvider>
   );

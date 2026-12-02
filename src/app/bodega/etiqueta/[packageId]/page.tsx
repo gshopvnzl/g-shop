@@ -75,12 +75,33 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
   const address = [p?.addressLine1, p?.addressLine2, p?.city, p?.state, p?.country].filter(Boolean).join(", ");
 
   return (
-    <div className="mx-auto max-w-md space-y-4 py-4">
-      <div className="flex items-center justify-between gap-2 print:hidden">
+    <div className="mx-auto max-w-md space-y-4 py-4 print:m-0 print:py-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link href="/bodega/paquetes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Volver a paquetes
         </Link>
-        <PrintLabelButton />
+        <PrintLabelButton
+          data={{
+            businessName: settings.businessName || "Go Shop",
+            shipmentLabel: SHIPMENT_LABEL[pkg.shipmentType],
+            originLabel,
+            displayCode,
+            last4,
+            clientName: pkg.client.name,
+            nationalId: p?.nationalId ?? null,
+            phone: pkg.client.phone ?? null,
+            address: address || null,
+            trackingCode: pkg.trackingCode,
+            packageCount: pkg.packageCount,
+            lotNumber: pkg.lotNumber ?? null,
+            weightText: pkg.weightKg ? `${pkg.weightKg.toString()} kg` : "—",
+            dimsText: dims ? `${dims} cm` : "—",
+            contentText: [pkg.store, pkg.description].filter(Boolean).join(" · ") || null,
+            pieces: pkg.pieces.map((pc) => ({ trackingCode: pc.trackingCode, last4: lastFourTracking(pc.trackingCode) })),
+            dateText: formatDate(pkg.receivedAt ?? pkg.createdAt),
+            supportPhone: settings.supportPhone || settings.whatsappNumber || "",
+          }}
+        />
       </div>
 
       {/* Etiqueta lista para impresora térmica 4x6" o hoja carta */}

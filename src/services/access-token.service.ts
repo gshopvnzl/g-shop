@@ -1,9 +1,37 @@
+import { headers } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/errors";
 import { generateToken, hashToken } from "@/lib/tokens";
 
-export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+function envAppUrl(): string {
+  const configured = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured && !/tu-dominio|example\.com/i.test(configured)) {
+    return configured.replace(/\/$/, "");
+  }
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
+  if (vercelHost) return `https://${vercelHost.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  return "https://g-shopvnzl.vercel.app";
+}
+
+export const appUrl = () => envAppUrl();
+
+/** Detecta el dominio real desde la petición actual (evita 404 si APP_URL quedó con un placeholder o dominio viejo). */
+export async function resolvePublicAppUrl(): Promise<string> {
+  try {
+    const h = await headers();
+    const rawHost = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();
+    if (rawHost && !/tu-dominio|example\.com/i.test(rawHost)) {
+      const proto =
+        (h.get("x-forwarded-proto") || "").split(",")[0].trim() ||
+        (rawHost.startsWith("localhost") || rawHost.startsWith("127.") ? "http" : "https");
+      return `${proto}://${rawHost}`.replace(/\/$/, "");
+    }
+  } catch {
+    // Fuera de un contexto de request HTTP (ej. tests/scripts)
+  }
+  return envAppUrl();
+}
 
 /** Crea un token NUEVO (solo se guarda su hash) y lo devuelve en claro, una única vez. */
 export async function createOrderAccessToken(orderId: string, days = 60) {
@@ -21,7 +49,8 @@ export async function createOrderAccessToken(orderId: string, days = 60) {
 
 /** Token nuevo + URL pública del portal de seguimiento. */
 export async function createOrderLink(orderId: string, days = 60) {
-  return `${appUrl()}/o/${await createOrderAccessToken(orderId, days)}`;
+  const [base, token] = await Promise.all([resolvePublicAppUrl(), createOrderAccessToken(orderId, days)]);
+  return `${base}/o/${token}`;
 }
 
 /** Valida el token y devuelve la orden con SOLO los datos que el cliente puede ver. */

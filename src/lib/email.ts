@@ -16,7 +16,7 @@ function escapeHtml(s: string): string {
 
 function appBaseUrl(): string {
   const configured = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (configured) return configured.replace(/\/$/, "");
+  if (configured && !/tu-dominio|example\.com/i.test(configured)) return configured.replace(/\/$/, "");
   const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
   if (vercelHost) return `https://${vercelHost.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
   return "https://g-shopvnzl.vercel.app";
