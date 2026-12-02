@@ -94,6 +94,7 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
             destinationCity,
             clientName: pkg.client.name,
             nationalId: p?.nationalId ?? null,
+            clientPhone: pkg.client.phone ?? null,
             address: address || null,
             trackingCode: pkg.trackingCode,
             packageCount: pkg.packageCount,
@@ -156,10 +157,14 @@ export default async function PackageLabelPage(props: { params: Promise<{ packag
           </div>
           <div className="pt-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Datos del cliente</p>
-            <p className="text-sm font-bold leading-snug text-slate-900">
-              {pkg.client.name}
-              {p?.nationalId ? <span className="ml-2 font-mono text-xs font-semibold text-slate-700">· CI: {p.nationalId}</span> : null}
-            </p>
+            <p className="text-sm font-bold leading-snug text-slate-900">{pkg.client.name}</p>
+            {p?.nationalId || pkg.client.phone ? (
+              <p className="font-mono text-xs text-slate-700">
+                {p?.nationalId ? `CI: ${p.nationalId}` : ""}
+                {p?.nationalId && pkg.client.phone ? " · " : ""}
+                {pkg.client.phone ? `Tel: ${pkg.client.phone}` : ""}
+              </p>
+            ) : null}
             {address ? <p className="text-xs text-slate-700">{address}</p> : null}
           </div>
         </section>

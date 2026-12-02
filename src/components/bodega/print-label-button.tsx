@@ -12,6 +12,7 @@ export type LabelDownloadData = {
   destinationCity: string;
   clientName: string;
   nationalId: string | null;
+  clientPhone: string | null;
   address: string | null;
   trackingCode: string;
   packageCount: number;
@@ -155,7 +156,7 @@ function downloadLabelPng(d: LabelDownloadData) {
     y += 38;
   }
 
-  // Datos del cliente (sin teléfono personal)
+  // Datos del cliente (nombre, cédula, teléfono y dirección)
   y += 6;
   ctx.fillStyle = "#64748b";
   ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
@@ -163,8 +164,17 @@ function downloadLabelPng(d: LabelDownloadData) {
   y += 30;
   ctx.fillStyle = "#0f172a";
   ctx.font = "800 24px 'Segoe UI', system-ui, sans-serif";
-  const nameAndId = d.nationalId ? `${d.clientName}  ·  CI: ${d.nationalId}` : d.clientName;
-  ctx.fillText(nameAndId, innerX, y);
+  ctx.fillText(d.clientName, innerX, y);
+
+  const clientIdPhone = [d.nationalId ? `CI: ${d.nationalId}` : "", d.clientPhone ? `Tel: ${d.clientPhone}` : ""]
+    .filter(Boolean)
+    .join("  ·  ");
+  if (clientIdPhone) {
+    y += 26;
+    ctx.fillStyle = "#334155";
+    ctx.font = "600 19px Consolas, monospace";
+    ctx.fillText(clientIdPhone, innerX, y);
+  }
 
   if (d.address) {
     y += 28;
