@@ -11,6 +11,7 @@ import {
   FileCheck2,
   History,
   Loader2,
+  Mail,
   MessageCircle,
   PackagePlus,
   Printer,
@@ -18,7 +19,7 @@ import {
   Trash2,
   TrendingUp,
 } from "lucide-react";
-import { bulkUpdatePackageStatus, deletePackage, updatePackagePaymentStatus } from "@/actions/warehouse";
+import { bulkUpdatePackageStatus, deletePackage, sendPackagePaymentReminder, updatePackagePaymentStatus } from "@/actions/warehouse";
 import { OriginBadge } from "@/components/bodega/origin-badge";
 import { PackageDeliveryButton } from "@/components/bodega/package-delivery-dialog";
 import { PackageEditButton } from "@/components/bodega/package-edit-dialog";
@@ -147,6 +148,22 @@ export function ClientLogisticsPanel({
     });
   }
 
+  function handleSendBillingEmail() {
+    startTransition(async () => {
+      const res = await sendPackagePaymentReminder({ clientId });
+      if (!res.ok) {
+        setToast({ title: "No se pudo enviar el aviso", description: res.error });
+        return;
+      }
+      setToast({
+        title: "Aviso de cobro enviado",
+        description: `Se envió el detalle de ${res.count} paquete(s) y las cuentas de pago a ${res.to}.`,
+      });
+    });
+  }
+
+  const hasUnpaidActive = rows.some((r) => r.status !== "PRE_ALERT" && r.status !== "DELIVERED" && r.paymentStatus !== "PAID");
+
   // Mensaje de resumen logístico por WhatsApp para enviarle al cliente en 1 clic
   const activeRows = rows.filter((r) => r.status !== "DELIVERED");
   const waSummaryUrl = useMemo(() => {
@@ -188,6 +205,18 @@ export function ClientLogisticsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {hasUnpaidActive ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={handleSendBillingEmail}
+              className="h-10 rounded-xl border-blue-300 bg-blue-50/70 text-xs font-bold text-blue-800 hover:bg-blue-100"
+            >
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+              Enviar aviso de cobro por correo
+            </Button>
+          ) : null}
           {waSummaryUrl ? (
             <a
               href={waSummaryUrl}

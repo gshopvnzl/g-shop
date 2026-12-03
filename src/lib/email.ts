@@ -330,3 +330,126 @@ export async function sendPackageDeliveryEmail(input: {
     html,
   });
 }
+
+export async function sendPaymentReminderEmail(input: {
+  to?: string | null;
+  clientName: string;
+  clientCode: string;
+  businessName: string;
+  packages: {
+    trackingCode: string;
+    last4: string;
+    originLabel: string;
+    statusLabel: string;
+    amountFormatted: string | null;
+  }[];
+  totalFormatted: string | null;
+  paymentAccounts: {
+    label: string;
+    methodLabel: string;
+    currency: string;
+    details: Record<string, string>;
+    instructions: string | null;
+  }[];
+}) {
+  if (!input.to) return { sent: false as const, error: "El cliente no tiene correo electrónico registrado." };
+  const brandName = input.businessName || "Go Shop";
+  const brand = escapeHtml(brandName);
+  const firstName = escapeHtml(input.clientName.split(" ")[0] || "Cliente");
+  const portalLink = `${appBaseUrl()}/portal`;
+
+  const pkgRowsHtml = input.packages
+    .map(
+      (p) =>
+        `<tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-family:monospace;font-size:12px;">${escapeHtml(p.trackingCode)} (…${escapeHtml(p.last4)})</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;font-size:12px;">${escapeHtml(p.originLabel)} · ${escapeHtml(p.statusLabel)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:700;font-size:13px;color:#065f46;">${escapeHtml(p.amountFormatted ?? "Por cotizar")}</td>
+        </tr>`,
+    )
+    .join("");
+
+  const totalBlockHtml = input.totalFormatted
+    ? `<div style="margin:14px 0;padding:14px 16px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;color:#065f46;font-size:16px;">
+         <strong>Total pendiente a pagar:</strong> <span style="font-family:monospace;font-size:18px;">${escapeHtml(input.totalFormatted)}</span>
+       </div>`
+    : "";
+
+  const accountsHtml =
+    input.paymentAccounts.length > 0
+      ? `<div style="margin:16px 0;">
+           <p style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111827;">Cuentas disponibles para realizar tu pago:</p>
+           ${input.paymentAccounts
+             .map((a) => {
+               const kv = Object.entries(a.details)
+                 .filter(([, v]) => String(v ?? "").trim() !== "")
+                 .map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`)
+                 .join("");
+               return `<div style="margin-bottom:8px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:12px;line-height:1.5;">
+                 <div style="font-weight:700;color:#0f172a;">${escapeHtml(a.label)} (${escapeHtml(a.methodLabel)} · ${escapeHtml(a.currency)})</div>
+                 ${kv}
+                 ${a.instructions ? `<div style="color:#475569;margin-top:4px;">${escapeHtml(a.instructions)}</div>` : ""}
+               </div>`;
+             })
+             .join("")}
+         </div>`
+      : "";
+
+  const html = `
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#111827;">
+    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+    <h1 style="font-size:20px;margin:0 0 10px;">Hola ${firstName}, tu mercancía está disponible para pagar</h1>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
+      Código de cliente: <strong>${escapeHtml(input.clientCode)}</strong>. A continuación tienes el detalle de ${
+        input.packages.length === 1 ? "tu paquete pendiente por pago" : `tus ${input.packages.length} paquetes pendientes por pago`
+      }:
+    </p>
+    <table style="width:100%;border-collapse:collapse;margin:10px 0 14px;border:1px solid #e5e7eb;border-radius:8px;">
+      <thead>
+        <tr style="background:#f8fafc;text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;">
+          <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">Guía</th>
+          <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">Origen / Estado</th>
+          <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">Monto</th>
+        </tr>
+      </thead>
+      <tbody>${pkgRowsHtml}</tbody>
+    </table>
+    ${totalBlockHtml}
+    ${accountsHtml}
+    <p style="font-size:13px;line-height:1.5;color:#475569;margin:14px 0;">
+      Una vez realizado el pago, sube tu comprobante directamente en tu portal para confirmar y coordinar tu retiro o entrega.
+    </p>
+    <p style="margin:18px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 22px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Subir comprobante en el portal</a>
+    </p>
+  </div>`;
+
+  const pkgLinesText = input.packages.map(
+    (p) => `- Guia ${p.trackingCode} (...${p.last4}) | ${p.originLabel} (${p.statusLabel}): ${p.amountFormatted ?? "Por cotizar"}`,
+  );
+  const accLinesText = input.paymentAccounts.map((a) => {
+    const kv = Object.entries(a.details)
+      .filter(([, v]) => String(v ?? "").trim() !== "")
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(" | ");
+    return `- ${a.label} (${a.methodLabel} - ${a.currency}): ${kv}${a.instructions ? ` | ${a.instructions}` : ""}`;
+  });
+
+  const text = [
+    `Hola ${input.clientName.split(" ")[0] || "Cliente"} (${input.clientCode}),`,
+    "",
+    `Tu mercancia ya esta disponible para realizar el pago:`,
+    ...pkgLinesText,
+    ...(input.totalFormatted ? ["", `Total pendiente a pagar: ${input.totalFormatted}`] : []),
+    ...(accLinesText.length ? ["", "Cuentas disponibles:", ...accLinesText] : []),
+    "",
+    `Sube tu comprobante en el portal: ${portalLink}`,
+  ].join("\n");
+
+  const subject =
+    input.packages.length === 1
+      ? `Aviso de cobro - Paquete ${input.packages[0].last4} disponible (${brandName})`
+      : `Aviso de cobro - ${input.packages.length} paquetes disponibles (${brandName})`;
+
+  return sendEmail({ to: input.to, brandName, subject, text, html });
+}

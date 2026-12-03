@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileCheck2, Loader2, MessageCircle, Printer, Trash2 } from "lucide-react";
+import { CheckCircle2, FileCheck2, Loader2, Mail, MessageCircle, Printer, Trash2 } from "lucide-react";
 import type { PackageStatus, Role } from "@prisma/client";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { PackageReceiveButton } from "@/components/bodega/package-receive-dialog
 import type { PackageRow } from "@/components/bodega/package-row";
 import { PackageStatusBadge } from "@/components/bodega/package-status-badge";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { bulkUpdatePackageStatus, deletePackage, reassignPackage, updatePackagePaymentStatus } from "@/actions/warehouse";
+import { bulkUpdatePackageStatus, deletePackage, reassignPackage, sendPackagePaymentReminder, updatePackagePaymentStatus } from "@/actions/warehouse";
 import {
   DEFAULT_ORIGINS,
   DELIVERY_METHOD_LABEL,
@@ -118,6 +118,18 @@ export function PackageTable({
             : `El paquete ${trackingCode} volvió a Por pagar.`,
       });
       router.refresh();
+    });
+  }
+
+  function handleSendReminder(id: string) {
+    setMsg(null);
+    start(async () => {
+      const res = await sendPackagePaymentReminder({ packageId: id });
+      if (!res.ok) return setMsg({ type: "error", text: res.error });
+      setToast({
+        title: "Aviso de cobro enviado",
+        description: `Se envió el correo con monto y cuentas de pago a ${res.to}.`,
+      });
     });
   }
 
@@ -421,8 +433,20 @@ export function PackageTable({
                       ) : null}
 
                       {/* Fila 3: opciones secundarias discretas */}
-                      {canReassign || (r.notifyUrl && r.status === "READY_FOR_PICKUP") ? (
+                      {canReassign ||
+                      (r.notifyUrl && r.status === "READY_FOR_PICKUP") ||
+                      (role === "ADMIN" && r.status !== "PRE_ALERT" && r.paymentStatus !== "PAID") ? (
                         <div className="flex flex-wrap items-center justify-end gap-3 text-xs">
+                          {role === "ADMIN" && r.status !== "PRE_ALERT" && r.paymentStatus !== "PAID" ? (
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() => handleSendReminder(r.id)}
+                              className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline disabled:opacity-50"
+                            >
+                              <Mail className="h-3.5 w-3.5" /> Cobrar por correo
+                            </button>
+                          ) : null}
                           {r.notifyUrl && r.status === "READY_FOR_PICKUP" ? (
                             <a href={r.notifyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline">
                               <MessageCircle className="h-3.5 w-3.5" /> Avisar retiro

@@ -14,8 +14,10 @@ import { packageEditSchema, packageSchema } from "@/lib/package-schema";
 import { computePackageQuote, defaultUnitForOrigin, normalizeRateCurrency, normalizeRateUnit, parsePreferentialRates, resolvePackageQuote } from "@/lib/package-pricing";
 import { assertPackageTransition, packageTimestamps } from "@/lib/package-flow";
 import { getPackageStatusLabel, lastFourTracking } from "@/lib/package-labels";
-import { isEmailConfigured, sendPackageDeliveryEmail, sendPackagePaymentApprovedEmail, sendPackageStatusEmail } from "@/lib/email";
-import { DELIVERY_METHOD_LABEL, DELIVERY_STATUS_LABEL } from "@/lib/constants";
+import { isEmailConfigured, sendPackageDeliveryEmail, sendPackagePaymentApprovedEmail, sendPackageStatusEmail, sendPaymentReminderEmail } from "@/lib/email";
+import { DELIVERY_METHOD_LABEL, DELIVERY_STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/constants";
+import Decimal from "decimal.js";
+import { formatMultiCurrencyTotal } from "@/lib/package-pricing";
 import { audit } from "@/services/audit.service";
 import { getAllOrigins } from "@/services/origins.service";
 import { getSettings } from "@/services/settings.service";
@@ -1126,5 +1128,142 @@ export async function managePackageDelivery(input: {
     }
 
     return { trackingCode: result.pkg.trackingCode, deliveryStatus: result.nextStatus };
+  });
+}
+
+// ───────────── Aviso / recordatorio de cobro por correo (ADMIN) ─────────────
+
+export async function sendPackagePaymentReminder(input: { packageId?: string; clientId?: string }) {
+  return safe(async () => {
+    const admin = await requireRole(["ADMIN"]);
+    rateLimit(`pay-reminder:${admin.id}`, 30, 10 * 60_000);
+
+    if (!isEmailConfigured()) {
+      throw new AppError("CONFIG", "El envío de correos no está configurado en el servidor (GMAIL_USER / GMAIL_APP_PASSWORD).");
+    }
+
+    const packageId = input.packageId?.trim();
+    const clientId = input.clientId?.trim();
+    if (!packageId && !clientId) {
+      throw new AppError("VALIDATION", "Indica un paquete o un cliente para enviar el aviso.");
+    }
+
+    const where: Prisma.PackageWhereInput = packageId
+      ? { id: packageId }
+      : { clientId, status: { notIn: ["PRE_ALERT", "DELIVERED"] }, paymentStatus: { not: "PAID" } };
+
+    const [settings, origins, accounts, pkgs] = await Promise.all([
+      getSettings(),
+      getAllOrigins(),
+      prisma.paymentAccount.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+      prisma.package.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        take: 30,
+        select: {
+          id: true,
+          trackingCode: true,
+          origin: true,
+          status: true,
+          weightKg: true,
+          volumeAmount: true,
+          lengthCm: true,
+          widthCm: true,
+          heightCm: true,
+          rateUnit: true,
+          rateCurrency: true,
+          ratePerKg: true,
+          rateExchangeToUsd: true,
+          paymentStatus: true,
+          client: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              profile: { select: { clientCode: true, preferentialRates: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    if (pkgs.length === 0) {
+      throw new AppError("NOT_FOUND", "No hay paquetes pendientes por pagar para enviar el aviso.");
+    }
+
+    const client = pkgs[0].client;
+    if (!client.email?.trim()) {
+      throw new AppError("VALIDATION", `${client.name} no tiene un correo electrónico guardado en su ficha.`);
+    }
+
+    let usdSum = new Decimal(0);
+    let eurSum = new Decimal(0);
+    let anyQuoted = false;
+
+    const items = pkgs.map((p) => {
+      const originCfg = origins.find((o) => o.code === p.origin);
+      const quote = resolvePackageQuote(
+        {
+          origin: p.origin,
+          weightKg: p.weightKg?.toString(),
+          volumeAmount: p.volumeAmount?.toString(),
+          lengthCm: p.lengthCm?.toString(),
+          widthCm: p.widthCm?.toString(),
+          heightCm: p.heightCm?.toString(),
+          rateUnit: p.rateUnit,
+          rateCurrency: p.rateCurrency,
+          ratePerKg: p.ratePerKg?.toString(),
+          rateExchangeToUsd: p.rateExchangeToUsd?.toString(),
+        },
+        origins,
+        p.client.profile?.preferentialRates,
+      );
+      if (quote) {
+        anyQuoted = true;
+        if (quote.rateCurrency === "EUR") eurSum = eurSum.plus(new Decimal(quote.sourceTotal));
+        else usdSum = usdSum.plus(new Decimal(quote.sourceTotal));
+      }
+      return {
+        trackingCode: p.trackingCode,
+        last4: lastFourTracking(p.trackingCode),
+        originLabel: originCfg?.label ?? p.origin,
+        statusLabel: getPackageStatusLabel(p.status, p.origin, origins),
+        amountFormatted: quote?.formattedTotal ?? null,
+      };
+    });
+
+    const totalFormatted = anyQuoted ? formatMultiCurrencyTotal(usdSum, eurSum) : null;
+
+    const res = await sendPaymentReminderEmail({
+      to: client.email,
+      clientName: client.name,
+      clientCode: client.profile?.clientCode ?? "—",
+      businessName: settings.businessName,
+      packages: items,
+      totalFormatted,
+      paymentAccounts: accounts.map((a) => ({
+        label: a.label,
+        methodLabel: PAYMENT_METHOD_LABEL[a.method],
+        currency: a.currency,
+        details: (a.details && typeof a.details === "object" && !Array.isArray(a.details) ? a.details : {}) as Record<string, string>,
+        instructions: a.instructions,
+      })),
+    });
+
+    if (!res.sent) {
+      throw new AppError("EMAIL", res.error);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await audit(tx, {
+        actorId: admin.id,
+        action: "package.payment_reminder_sent",
+        entity: "Package",
+        entityId: pkgs[0].id,
+        after: { clientId: client.id, to: client.email, count: pkgs.length, totalFormatted },
+      });
+    });
+
+    return { to: client.email, count: pkgs.length };
   });
 }
