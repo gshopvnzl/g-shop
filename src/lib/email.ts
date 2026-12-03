@@ -183,40 +183,48 @@ export async function sendPackageStatusEmail(input: {
   const origin = escapeHtml(input.originLabel);
   const portalLink = `${appBaseUrl()}/portal`;
 
+  const brandName = input.businessName || "Go Shop";
   const subject = input.isReadyForPickup
-    ? `Tu paquete ${input.last4} ya esta listo para retirar - ${input.businessName || "Go Shop"}`
-    : `Actualizacion de tu paquete ${input.last4}: ${input.statusLabel}`;
+    ? `Tu envío ${input.last4} llegó a destino - ${brandName}`
+    : `Estado de tu envío ${input.last4} - ${brandName}`;
 
   const text = [
     `Hola ${input.clientName.split(" ")[0] || "Cliente"},`,
     "",
-    `Tu envio con guia ${input.trackingCode} (Ult. 4: ${input.last4}) desde ${input.originLabel} ahora se encuentra en estado: ${input.statusLabel}.`,
-    ...(input.amountFormatted ? [`Total a pagar: ${input.amountFormatted}`] : []),
+    `Te escribimos para informarte que tu envío con guía ${input.trackingCode} (Últ. 4: ${input.last4}) desde ${input.originLabel} ahora se encuentra en estado: ${input.statusLabel}.`,
+    ...(input.amountFormatted ? [`Monto estimado: ${input.amountFormatted}`] : []),
     "",
-    `Ver mi paquete en el portal: ${portalLink}`,
+    `Puedes revisar los detalles en tu portal: ${portalLink}`,
+    "",
+    `Si tienes alguna consulta, puedes responder directamente a este correo.`,
+    `Saludos,`,
+    brandName,
   ].join("\n");
 
   const amountRow = input.amountFormatted
-    ? `<p style="margin:12px 0;padding:12px 16px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;color:#065f46;font-size:15px;"><strong>Total a pagar:</strong> ${escapeHtml(input.amountFormatted)}</p>`
+    ? `<p style="margin:12px 0;padding:10px 14px;background:#f8fafc;border-left:3px solid #10b981;color:#111827;font-size:14px;"><strong>Monto:</strong> ${escapeHtml(input.amountFormatted)}</p>`
     : "";
 
   const photoBlock =
     input.photoUrl && /^https:\/\//i.test(input.photoUrl)
-      ? `<div style="margin:16px 0;"><img src="${escapeHtml(input.photoUrl)}" alt="Foto paquete ${last4}" style="max-width:220px;border-radius:12px;border:1px solid #e5e7eb;" /></div>`
+      ? `<div style="margin:14px 0;"><img src="${escapeHtml(input.photoUrl)}" alt="Foto paquete ${last4}" style="max-width:200px;border-radius:8px;border:1px solid #e5e7eb;" /></div>`
       : "";
 
   const html = `
-  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
-    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
-    <h1 style="font-size:20px;margin:0 0 12px;">Hola ${firstName}, tu paquete tiene una actualización</h1>
-    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
-      Tu envío con guía <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>) desde <strong>${origin}</strong> ahora se encuentra en estado:
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:20px;color:#1f2937;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 12px;">Hola ${firstName},</p>
+    <p style="margin:0 0 12px;">
+      Te informamos que tu envío con guía <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>) desde <strong>${origin}</strong> cambió al estado: <strong>${status}</strong>.
     </p>
-    <p style="display:inline-block;margin:0 0 14px;padding:8px 14px;background:#111827;color:#ffffff;border-radius:999px;font-weight:700;font-size:13px;">${status}</p>
     ${amountRow}
     ${photoBlock}
-    <p style="margin:20px 0 0;">
-      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#f59e0b;color:#111827;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Ver mi paquete en el portal</a>
+    <p style="margin:16px 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Ver detalles en el portal</a>
+    </p>
+    <p style="margin:18px 0 0;font-size:13px;color:#6b7280;">
+      Si tienes alguna duda, responde directamente a este correo.<br/>
+      Saludos,<br/>
+      <strong>${brand}</strong>
     </p>
   </div>`;
 
@@ -232,36 +240,44 @@ export async function sendPackagePaymentApprovedEmail(input: {
   amountFormatted?: string | null;
 }) {
   if (!input.to) return;
-  const brand = escapeHtml(input.businessName || "Go Shop");
+  const brandName = input.businessName || "Go Shop";
+  const brand = escapeHtml(brandName);
   const firstName = escapeHtml(input.clientName.split(" ")[0] || "Cliente");
   const tracking = escapeHtml(input.trackingCode);
   const last4 = escapeHtml(input.last4);
   const portalLink = `${appBaseUrl()}/portal`;
 
   const html = `
-  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
-    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
-    <h1 style="font-size:20px;margin:0 0 12px;">¡Confirmamos tu pago, ${firstName}!</h1>
-    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
-      El pago de tu paquete <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>)${input.amountFormatted ? ` por <strong>${escapeHtml(input.amountFormatted)}</strong>` : ""} ha sido aprobado y marcado como <strong>Pagado ✓</strong>.
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:20px;color:#1f2937;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 12px;">Hola ${firstName},</p>
+    <p style="margin:0 0 12px;">
+      Te confirmamos que recibimos y verificamos tu comprobante para el envío <strong>${tracking}</strong> (Últ. 4: <strong>${last4}</strong>)${input.amountFormatted ? ` por <strong>${escapeHtml(input.amountFormatted)}</strong>` : ""}. Ya quedó registrado como <strong>Pagado</strong>.
     </p>
-    <p style="margin:20px 0 0;">
-      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 20px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Ir a mi portal</a>
+    <p style="margin:16px 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Ir a mi portal</a>
+    </p>
+    <p style="margin:18px 0 0;font-size:13px;color:#6b7280;">
+      Gracias por tu confianza. Puedes responder a este correo si necesitas ayuda.<br/>
+      Saludos,<br/>
+      <strong>${brand}</strong>
     </p>
   </div>`;
 
   const text = [
     `Hola ${input.clientName.split(" ")[0] || "Cliente"},`,
     "",
-    `Confirmamos el pago de tu paquete ${input.trackingCode} (Ult. 4: ${input.last4})${input.amountFormatted ? ` por ${input.amountFormatted}` : ""}. Quedo marcado como Pagado.`,
+    `Confirmamos que recibimos tu comprobante para el envio ${input.trackingCode} (Ult. 4: ${input.last4})${input.amountFormatted ? ` por ${input.amountFormatted}` : ""}. Quedo registrado como Pagado.`,
     "",
     `Ir a mi portal: ${portalLink}`,
+    "",
+    `Saludos,`,
+    brandName,
   ].join("\n");
 
   return sendEmail({
     to: input.to,
-    brandName: input.businessName,
-    subject: `Pago confirmado - Paquete ${input.last4} (${input.businessName || "Go Shop"})`,
+    brandName,
+    subject: `Recibo confirmado de tu envío ${input.last4} - ${brandName}`,
     text,
     html,
   });
@@ -404,17 +420,16 @@ export async function sendPaymentReminderEmail(input: {
   const waUrl = input.whatsappNumber ? buildWaLink(input.whatsappNumber, waText) : null;
 
   const html = `
-  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#111827;">
-    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
-    <h1 style="font-size:20px;margin:0 0 10px;">Hola ${firstName}, tu mercancía está disponible para pagar</h1>
-    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
-      Código de cliente: <strong>${escapeHtml(input.clientCode)}</strong>. A continuación tienes el detalle de ${
-        input.packages.length === 1 ? "tu paquete pendiente por pago" : `tus ${input.packages.length} paquetes pendientes por pago`
-      }:
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:580px;margin:0 auto;padding:20px;color:#1f2937;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 10px;">Hola ${firstName},</p>
+    <p style="margin:0 0 14px;">
+      Te compartimos el resumen de ${
+        input.packages.length === 1 ? "tu envío" : `tus ${input.packages.length} envíos`
+      } (Código de cliente: <strong>${escapeHtml(input.clientCode)}</strong>) para coordinar el cierre y entrega:
     </p>
-    <table style="width:100%;border-collapse:collapse;margin:10px 0 14px;border:1px solid #e5e7eb;border-radius:8px;">
+    <table style="width:100%;border-collapse:collapse;margin:10px 0 14px;border:1px solid #e5e7eb;">
       <thead>
-        <tr style="background:#f8fafc;text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;">
+        <tr style="background:#f8fafc;text-align:left;font-size:11px;color:#64748b;">
           <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">Guía</th>
           <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">Origen / Estado</th>
           <th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;">Monto</th>
@@ -425,15 +440,20 @@ export async function sendPaymentReminderEmail(input: {
     ${totalBlockHtml}
     ${accountsHtml}
     <p style="font-size:13px;line-height:1.5;color:#475569;margin:14px 0;">
-      Una vez realizado el pago, puedes subir tu comprobante directamente en el portal o enviárnoslo por WhatsApp para confirmar y coordinar tu entrega.
+      Cuando realices la transferencia, puedes subir tu comprobante en el portal o enviárnoslo por WhatsApp:
     </p>
-    <div style="margin:18px 0 0;">
-      <a href="${escapeHtml(portalLink)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Subir comprobante en el portal</a>${
+    <div style="margin:14px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;margin:0 8px 8px 0;padding:10px 18px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Subir comprobante en el portal</a>${
         waUrl
-          ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;margin:0 0 8px 0;padding:12px 20px;background:#16a34a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Enviar comprobante por WhatsApp</a>`
+          ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;margin:0 0 8px 0;padding:10px 18px;background:#16a34a;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Enviar comprobante por WhatsApp</a>`
           : ""
       }
     </div>
+    <p style="margin:18px 0 0;font-size:13px;color:#6b7280;">
+      Si tienes alguna duda, responde directamente a este correo.<br/>
+      Saludos,<br/>
+      <strong>${brand}</strong>
+    </p>
   </div>`;
 
   const pkgLinesText = input.packages.map(
@@ -450,19 +470,23 @@ export async function sendPaymentReminderEmail(input: {
   const text = [
     `Hola ${input.clientName.split(" ")[0] || "Cliente"} (${input.clientCode}),`,
     "",
-    `Tu mercancia ya esta disponible para realizar el pago:`,
+    `Te compartimos el resumen de tus envios disponibles:`,
     ...pkgLinesText,
-    ...(input.totalFormatted ? ["", `Total pendiente a pagar: ${input.totalFormatted}`] : []),
-    ...(accLinesText.length ? ["", "Cuentas disponibles:", ...accLinesText] : []),
+    ...(input.totalFormatted ? ["", `Total: ${input.totalFormatted}`] : []),
+    ...(accLinesText.length ? ["", "Datos de cuentas:", ...accLinesText] : []),
     "",
     `Subir comprobante en el portal: ${portalLink}`,
     ...(waUrl ? [`Enviar comprobante por WhatsApp: ${waUrl}`] : []),
+    "",
+    `Si tienes alguna consulta, responde a este correo.`,
+    `Saludos,`,
+    brandName,
   ].join("\n");
 
   const subject =
     input.packages.length === 1
-      ? `Aviso de cobro - Paquete ${input.packages[0].last4} disponible (${brandName})`
-      : `Aviso de cobro - ${input.packages.length} paquetes disponibles (${brandName})`;
+      ? `Resumen de tu envío ${input.packages[0].last4} - ${brandName}`
+      : `Resumen de tus ${input.packages.length} envíos - ${brandName}`;
 
   return sendEmail({ to: input.to, brandName, subject, text, html });
 }
