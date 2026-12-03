@@ -1241,6 +1241,7 @@ export async function sendPackagePaymentReminder(input: { packageId?: string; cl
       businessName: settings.businessName,
       packages: items,
       totalFormatted,
+      whatsappNumber: settings.whatsappNumber,
       paymentAccounts: accounts.map((a) => ({
         label: a.label,
         methodLabel: PAYMENT_METHOD_LABEL[a.method],

@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import { buildWaLink } from "@/lib/whatsapp";
 
 // Servicio de correos automáticos:
 // 1. Si GMAIL_USER y GMAIL_APP_PASSWORD están configurados, envía directo vía Gmail SMTP (gratis, sin dominio).
@@ -344,6 +345,7 @@ export async function sendPaymentReminderEmail(input: {
     amountFormatted: string | null;
   }[];
   totalFormatted: string | null;
+  whatsappNumber?: string | null;
   paymentAccounts: {
     label: string;
     methodLabel: string;
@@ -395,6 +397,12 @@ export async function sendPaymentReminderEmail(input: {
          </div>`
       : "";
 
+  const waText = [
+    `Hola, soy el cliente #${input.clientCode} (${input.clientName}).`,
+    `Envío el comprobante de pago de ${input.packages.length === 1 ? `mi paquete ${input.packages[0].trackingCode}` : `mis ${input.packages.length} paquetes`}${input.totalFormatted ? ` por ${input.totalFormatted}` : ""}.`,
+  ].join(" ");
+  const waUrl = input.whatsappNumber ? buildWaLink(input.whatsappNumber, waText) : null;
+
   const html = `
   <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:580px;margin:0 auto;padding:24px;color:#111827;">
     <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
@@ -417,11 +425,15 @@ export async function sendPaymentReminderEmail(input: {
     ${totalBlockHtml}
     ${accountsHtml}
     <p style="font-size:13px;line-height:1.5;color:#475569;margin:14px 0;">
-      Una vez realizado el pago, sube tu comprobante directamente en tu portal para confirmar y coordinar tu retiro o entrega.
+      Una vez realizado el pago, puedes subir tu comprobante directamente en el portal o enviárnoslo por WhatsApp para confirmar y coordinar tu entrega.
     </p>
-    <p style="margin:18px 0 0;">
-      <a href="${escapeHtml(portalLink)}" style="display:inline-block;padding:12px 22px;background:#10b981;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Subir comprobante en el portal</a>
-    </p>
+    <div style="margin:18px 0 0;">
+      <a href="${escapeHtml(portalLink)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Subir comprobante en el portal</a>${
+        waUrl
+          ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;margin:0 0 8px 0;padding:12px 20px;background:#16a34a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Enviar comprobante por WhatsApp</a>`
+          : ""
+      }
+    </div>
   </div>`;
 
   const pkgLinesText = input.packages.map(
@@ -443,7 +455,8 @@ export async function sendPaymentReminderEmail(input: {
     ...(input.totalFormatted ? ["", `Total pendiente a pagar: ${input.totalFormatted}`] : []),
     ...(accLinesText.length ? ["", "Cuentas disponibles:", ...accLinesText] : []),
     "",
-    `Sube tu comprobante en el portal: ${portalLink}`,
+    `Subir comprobante en el portal: ${portalLink}`,
+    ...(waUrl ? [`Enviar comprobante por WhatsApp: ${waUrl}`] : []),
   ].join("\n");
 
   const subject =
