@@ -60,3 +60,15 @@ export const passwordChangeSchema = z
   })
   .refine((d) => d.newPassword === d.confirmPassword, { path: ["confirmPassword"], message: "Las contraseñas no coinciden" })
   .refine((d) => d.newPassword !== d.currentPassword, { path: ["newPassword"], message: "La nueva contraseña debe ser distinta" });
+
+export const forgotPasswordSchema = z.object({
+  email: z.string({ required_error: "El correo es obligatorio" }).trim().toLowerCase().email("Correo inválido"),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string({ required_error: "Enlace inválido" }).trim().min(16, "Enlace inválido o vencido").max(200, "Enlace inválido o vencido"),
+    newPassword: z.string({ required_error: "La contraseña es obligatoria" }).min(8, "Mínimo 8 caracteres").max(100),
+    confirmPassword: z.string({ required_error: "Confirma tu contraseña" }),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, { path: ["confirmPassword"], message: "Las contraseñas no coinciden" });

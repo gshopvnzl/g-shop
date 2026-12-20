@@ -490,3 +490,58 @@ export async function sendPaymentReminderEmail(input: {
 
   return sendEmail({ to: input.to, brandName, subject, text, html });
 }
+
+export async function sendPasswordResetEmail(input: {
+  to: string;
+  userName: string;
+  businessName: string;
+  resetUrl: string;
+  expiresMinutes?: number;
+}) {
+  const brandName = input.businessName || "Go Shop";
+  const brand = escapeHtml(brandName);
+  const firstName = escapeHtml(input.userName.split(" ")[0] || "Usuario");
+  const minutes = input.expiresMinutes ?? 30;
+  const safeUrl = escapeHtml(input.resetUrl);
+
+  const html = `
+  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;font-size:14px;line-height:1.6;">
+    <p style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;">${brand}</p>
+    <h1 style="font-size:20px;margin:0 0 12px;">Recupera tu contraseña</h1>
+    <p style="margin:0 0 12px;">Hola ${firstName},</p>
+    <p style="margin:0 0 16px;">
+      Recibimos una solicitud para restablecer la contraseña de tu cuenta en <strong>${brand}</strong>.
+      Usa el siguiente botón para elegir una nueva contraseña:
+    </p>
+    <p style="margin:20px 0;">
+      <a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:14px;">Restablecer contraseña</a>
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;color:#4b5563;">
+      Este enlace vence en <strong>${minutes} minutos</strong> y solo puede usarse una vez. Si no solicitaste este cambio, puedes ignorar este correo de forma segura.
+    </p>
+    <p style="margin:16px 0 0;font-size:12px;color:#6b7280;word-break:break-all;">
+      Si el botón no funciona, copia y pega este enlace en tu navegador:<br/>
+      <a href="${safeUrl}" style="color:#111827;">${safeUrl}</a>
+    </p>
+  </div>`;
+
+  const text = [
+    `Hola ${input.userName.split(" ")[0] || "Usuario"},`,
+    "",
+    `Recibimos una solicitud para restablecer tu contrasena en ${brandName}.`,
+    `Abre este enlace para elegir una nueva contrasena (vence en ${minutes} minutos y es de un solo uso):`,
+    input.resetUrl,
+    "",
+    "Si no solicitaste este cambio, ignora este correo.",
+    "",
+    brandName,
+  ].join("\n");
+
+  return sendEmail({
+    to: input.to,
+    brandName,
+    subject: `Recupera tu contraseña - ${brandName}`,
+    text,
+    html,
+  });
+}

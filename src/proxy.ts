@@ -21,11 +21,16 @@ export async function proxy(req: NextRequest) {
       return NextResponse.redirect(new URL(ROLE_HOME[session.role], req.url));
     }
   }
-  if ((pathname === "/login" || pathname === "/registro") && session) {
+  if (
+    (pathname === "/login" || pathname === "/registro" || pathname === "/recuperar" || pathname.startsWith("/recuperar/")) &&
+    session
+  ) {
     return NextResponse.redirect(new URL(ROLE_HOME[session.role], req.url));
   }
   return NextResponse.next();
 }
 
 // /o/[token], /cotizar y /api/* se validan en su propia capa.
-export const config = { matcher: ["/admin/:path*", "/bodega/:path*", "/portal/:path*", "/login", "/registro"] };
+export const config = {
+  matcher: ["/admin/:path*", "/bodega/:path*", "/portal/:path*", "/login", "/registro", "/recuperar", "/recuperar/:path*"],
+};
